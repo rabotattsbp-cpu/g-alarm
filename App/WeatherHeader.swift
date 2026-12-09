@@ -39,7 +39,7 @@ private final class GWeatherNoRedirect: NSObject, URLSessionTaskDelegate, @unche
             place = next; report = nil; lastAttempt = nil
             UserDefaults.standard.set(try JSONEncoder().encode(next), forKey: key)
             try await fetch(next, token: token)
-        } catch is CancellationError {} catch { if generation == token { error = "Погода недоступна. Будильники работают независимо." } }
+        } catch is CancellationError {} catch { if generation == token { self.error = "Погода недоступна. Будильники работают независимо." } }
     }
     func refresh(force: Bool = false) async {
         guard !loading, UIApplication.shared.applicationState == .active, let place else { return }
@@ -48,7 +48,7 @@ private final class GWeatherNoRedirect: NSObject, URLSessionTaskDelegate, @unche
         if !force, let report, report.isFresh(at: now), now.timeIntervalSince(report.current.observed) < 900, report.forecast == nil || report.forecast(at: now) != nil { return }
         let token = UUID(); generation = token
         loading = true; defer { if generation == token { loading = false } }; error = nil
-        do { try await fetch(place, token: token) } catch is CancellationError {} catch { if generation == token { error = "Погода недоступна. Будильники работают независимо." } }
+        do { try await fetch(place, token: token) } catch is CancellationError {} catch { if generation == token { self.error = "Погода недоступна. Будильники работают независимо." } }
     }
     private func ensureActive(_ token: UUID) throws {
         try Task.checkCancellation()

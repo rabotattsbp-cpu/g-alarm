@@ -91,6 +91,61 @@ final class ArchiveIntegrityTests: XCTestCase {
             XCTAssertEqual(try Data(contentsOf: url), Data())
         }
     }
+    func testBusyWriterRejectsBothWriteOverloadsAndReleasesLock() throws {
+        try withArchive { url in
+            let initial = AlarmSnapshot(records: [AlarmRecord()])
+            let candidate = AlarmSnapshot(records: [AlarmRecord(hour: 8)])
+            try JournalDisk.save(initial, replacing: nil, to: url)
+            let bytes = try Data(contentsOf: url)
+            try JournalDisk.withExclusiveArchiveLock(at: url) {
+                XCTAssertThrowsError(try JournalDisk.save(candidate, replacing: initial, to: url)) {
+                    XCTAssertEqual($0 as? JournalError, .archiveBusy)
+                }
+                XCTAssertThrowsError(try JournalDisk.save(candidate, to: url)) {
+                    XCTAssertEqual($0 as? JournalError, .archiveBusy)
+                }
+                XCTAssertEqual(try Data(contentsOf: url), bytes)
+            }
+            try JournalDisk.save(candidate, replacing: initial, to: url)
+            XCTAssertEqual(try JournalDisk.load(from: url), candidate)
+        }
+    }
+    func testLockReleasedAfterThrowWithoutChangingArchive() throws {
+        try withArchive { url in
+            let initial = AlarmSnapshot(records: [AlarmRecord()])
+            try JournalDisk.save(initial, replacing: nil, to: url)
+            XCTAssertThrowsError(try JournalDisk.withExclusiveArchiveLock(at: url) {
+                throw JournalError.invalidChange
+            })
+            XCTAssertEqual(try JournalDisk.load(from: url), initial)
+            try JournalDisk.save(initial, replacing: initial, to: url)
+        }
+    }
+    func testLockSymlinkDoesNotTouchTargetOrArchive() throws {
+        try withArchive { url in
+            let lock = url.appendingPathExtension("lock")
+            let target = url.deletingLastPathComponent().appendingPathComponent("target")
+            let bytes = Data("preserve".utf8)
+            try bytes.write(to: target)
+            try FileManager.default.createSymbolicLink(at: lock, withDestinationURL: target)
+            XCTAssertThrowsError(try JournalDisk.save(AlarmSnapshot(), replacing: nil, to: url))
+            XCTAssertEqual(try Data(contentsOf: target), bytes)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
+    func testInvalidLockFileNeverAllowsOverwrite() throws {
+        try withArchive { url in
+            let initial = AlarmSnapshot(records: [AlarmRecord()])
+            try JournalDisk.save(initial, replacing: nil, to: url)
+            let lock = url.appendingPathExtension("lock")
+            let bytes = try Data(contentsOf: url)
+            let bad = Data("not a lock".utf8)
+            try bad.write(to: lock)
+            XCTAssertThrowsError(try JournalDisk.save(AlarmSnapshot(), replacing: initial, to: url))
+            XCTAssertEqual(try Data(contentsOf: url), bytes)
+            XCTAssertEqual(try Data(contentsOf: lock), bad)
+        }
+    }
     func testMissingFileIsRecognized() throws {
         try withArchive { url in
             XCTAssertNil(try JournalDisk.loadIfPresent(from: url))

@@ -93,6 +93,50 @@ final class GStressTests: XCTestCase {
         XCTAssertThrowsError(try AlarmMutation.prepare(input:edited,existing:true,snapshot:AlarmSnapshot(records:[a]),newID:{a.creationKey}))
         XCTAssertThrowsError(try AlarmSnapshot(records:[a]).beginning(AlarmChange(oldID:a.id,replacement:AlarmRecord(id:a.creationKey))))
     }
+    private final class WriterResults: @unchecked Sendable {
+        private let lock = NSLock()
+        private var successes: [Int] = []
+        private var rejections = 0
+        private var unexpected: [String] = []
+        func record(_ index: Int, error: Error?) {
+            lock.lock(); defer { lock.unlock() }
+            if let error {
+                let reason = error as? JournalError
+                if reason == .archiveBusy || reason == .archiveChanged { rejections += 1 }
+                else { unexpected.append(String(describing: error)) }
+            } else { successes.append(index) }
+        }
+        func snapshot() -> ([Int], Int, [String]) {
+            lock.lock(); defer { lock.unlock() }
+            return (successes, rejections, unexpected)
+        }
+    }
+    func testConcurrentGuardedWritersCannotLoseUpdates() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let base = AlarmSnapshot(records: [AlarmRecord(hour: 6)])
+        let candidates = (0..<32).map { _ in AlarmSnapshot(records: [AlarmRecord(hour: 8)]) }
+        for round in 0..<8 {
+            let url = root.appendingPathComponent(String(round)).appendingPathComponent("alarms.json")
+            let expected: AlarmSnapshot? = round.isMultiple(of: 2) ? nil : base
+            if let expected { try JournalDisk.save(expected, replacing: nil, to: url) }
+            let results = WriterResults()
+            DispatchQueue.concurrentPerform(iterations: candidates.count) { i in
+                do {
+                    try JournalDisk.save(candidates[i], replacing: expected, to: url)
+                    results.record(i, error: nil)
+                } catch { results.record(i, error: error) }
+            }
+            let (winners, rejected, unexpected) = results.snapshot()
+            XCTAssertTrue(unexpected.isEmpty, unexpected.joined(separator: "; "))
+            XCTAssertEqual(winners.count, 1)
+            XCTAssertEqual(rejected, candidates.count - 1)
+            if let winner = winners.first {
+                XCTAssertEqual(try JournalDisk.load(from: url), candidates[winner])
+            }
+        }
+        print("G STRESS concurrent guarded writes: 256 attempts; exactly one winner per round")
+    }
     func testOversizedAndCorruptArchiveRemainUntouched() throws {
         let dir=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)

@@ -6,7 +6,7 @@ import Glibc
 #endif
 
 public enum JournalError: LocalizedError, Equatable {
-    case invalidArchive, invalidChange, cancellationUnconfirmed, systemStateChanged, archiveChanged
+    case invalidArchive, invalidChange, cancellationUnconfirmed, systemStateChanged, archiveChanged, archiveBusy
     public var errorDescription: String? {
         switch self {
         case .invalidArchive: "Архив будильников повреждён или содержит некорректные записи."
@@ -14,6 +14,7 @@ public enum JournalError: LocalizedError, Equatable {
         case .cancellationUnconfirmed: "Система ещё не подтвердила отмену старого сигнала."
         case .systemStateChanged: "Список системных сигналов изменился во время проверки. Требуется повторная сверка."
         case .archiveChanged: "Архив изменился или исчез. Изменения заблокированы; требуется проверка данных."
+        case .archiveBusy: "Архив занят другой операцией. Изменения заблокированы; требуется повторная проверка."
         }
     }
 }
@@ -126,12 +127,12 @@ public enum JournalDisk {
             throw JournalError.invalidArchive
         }
         var info = stat()
-        let status = url.withUnsafeFileSystemRepresentation { path -> Int32 in
-            guard let path else { return -1 }
-            return lstat(path, &info)
+        let (status, code) = url.withUnsafeFileSystemRepresentation { path -> (Int32, Int32) in
+            guard let path else { return (-1, EINVAL) }
+            let result = lstat(path, &info)
+            return (result, result == 0 ? 0 : errno)
         }
         if status != 0 {
-            let code = errno
             if code == ENOENT { return false }
             throw NSError(domain: NSPOSIXErrorDomain, code: Int(code))
         }
@@ -151,12 +152,13 @@ public enum JournalDisk {
             throw NSError(domain: NSCocoaErrorDomain,
                           code: CocoaError.Code.fileReadNoSuchFile.rawValue)
         }
-        let fd = url.withUnsafeFileSystemRepresentation { path -> Int32 in
-            guard let path else { return -1 }
-            return open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        let (fd, openError) = url.withUnsafeFileSystemRepresentation { path -> (Int32, Int32) in
+            guard let path else { return (-1, EINVAL) }
+            let fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+            return (fd, fd < 0 ? errno : 0)
         }
         guard fd >= 0 else {
-            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(openError))
         }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         defer { try? handle.close() }
@@ -202,23 +204,80 @@ public enum JournalDisk {
         return try load(from: url)
     }
 
-    /// The caller serializes access. This check is not an inter-process lock.
+    /// A read-only observation, not a reservation for later system side effects.
     public static func verify(expected: AlarmSnapshot?, at url: URL) throws {
         guard try loadIfPresent(from: url) == expected else { throw JournalError.archiveChanged }
     }
 
-    /// Check the persisted journal before replacing it. Never overwrite an unexpected
-    /// valid archive, corrupt data, or a journal that disappeared since it was loaded.
-    public static func save(_ snapshot: AlarmSnapshot, replacing expected: AlarmSnapshot?, to url: URL) throws {
-        try snapshot.validate()
-        try verify(expected: expected, at: url)
-        try save(snapshot, to: url)
-        try verify(expected: snapshot, at: url)
+    /// Cooperative writer lock. All journal writers must use this same stable
+    /// sidecar, which is deliberately never unlinked. Atomic replacement changes
+    /// the archive inode, so locking the archive itself would be insufficient.
+    /// No waiting on the main actor: contention fails closed. This does not
+    /// serialize AlarmKit operations or arbitrary non-cooperating file writers.
+    static func withExclusiveArchiveLock<T>(at url: URL, _ body: () throws -> T) throws -> T {
+        guard url.isFileURL, !url.path.isEmpty, !url.path.utf8.contains(0),
+              !url.lastPathComponent.isEmpty, url.path != "/" else {
+            throw JournalError.invalidArchive
+        }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let lockURL = url.appendingPathExtension("lock")
+        let (fd, openError) = lockURL.withUnsafeFileSystemRepresentation { path -> (Int32, Int32) in
+            guard let path else { return (-1, EINVAL) }
+            let fd = open(path, O_CREAT | O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, mode_t(0o600))
+            return (fd, fd < 0 ? errno : 0)
+        }
+        guard fd >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(openError)) }
+        defer { _ = close(fd) }
+        func checkLockIdentity() throws {
+            var opened = stat()
+            var current = stat()
+            guard fstat(fd, &opened) == 0,
+                  (opened.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+                  opened.st_nlink == 1, opened.st_size == 0, opened.st_uid == geteuid() else {
+                throw JournalError.invalidArchive
+            }
+            let status = lockURL.withUnsafeFileSystemRepresentation { path -> Int32 in
+                guard let path else { return -1 }
+                return lstat(path, &current)
+            }
+            guard status == 0, current.st_dev == opened.st_dev, current.st_ino == opened.st_ino,
+                  current.st_nlink == 1, current.st_size == 0 else { throw JournalError.archiveChanged }
+        }
+        try checkLockIdentity()
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+            let code = errno
+            if code == EWOULDBLOCK || code == EAGAIN { throw JournalError.archiveBusy }
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(code))
+        }
+        defer { _ = flock(fd, LOCK_UN) }
+        try checkLockIdentity()
+        let result = try body()
+        try checkLockIdentity()
+        return result
     }
 
+    /// Compare, write and verify under one writer lock. A stale contender cannot
+    /// overwrite the winner; an absent established archive cannot be recreated.
+    public static func save(_ snapshot: AlarmSnapshot, replacing expected: AlarmSnapshot?, to url: URL) throws {
+        try snapshot.validate()
+        try withExclusiveArchiveLock(at: url) {
+            try verify(expected: expected, at: url)
+            try writeUnlocked(snapshot, to: url)
+            try verify(expected: snapshot, at: url)
+        }
+    }
+
+    /// Explicit unconditional write, retained for controlled callers and fixtures.
+    /// Production AlarmStore must use the compare-and-replace overload.
     public static func save(_ snapshot: AlarmSnapshot, to url: URL) throws {
         try snapshot.validate()
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try withExclusiveArchiveLock(at: url) {
+            try writeUnlocked(snapshot, to: url)
+            try verify(expected: snapshot, at: url)
+        }
+    }
+
+    private static func writeUnlocked(_ snapshot: AlarmSnapshot, to url: URL) throws {
         let data = try JSONEncoder().encode(snapshot)
         guard data.count <= maxBytes else { throw JournalError.invalidArchive }
         // Never replace a directory, symlink, special file or oversized archive.

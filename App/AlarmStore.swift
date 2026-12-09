@@ -86,7 +86,7 @@ import UIKit
             if !snooze, let ids = try? service.alertingIDs(), ids.isEmpty { confirmedStopRevision += 1 }
             refresh()
         }
-        catch { error = error.localizedDescription; refreshRinging() }
+        catch { self.error = error.localizedDescription; refreshRinging() }
     }
     func refresh() {
         guard !archiveBlocked else { refreshRinging(); return }
