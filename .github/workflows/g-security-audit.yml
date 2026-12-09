@@ -39,6 +39,13 @@ jobs:
           regexTarget = "line"
           paths = ['^(?:/repo/)?App/AlarmStore\.swift$']
           regexes = ['^\s*(?:\}\s*)?else if let legacy = UserDefaults\.standard\.data\(forKey: "g\.alarm\.records\.v1"\) \{\s*$']
+          [[rules.allowlists]]
+          description = "Historical weather URL rejection fixture; no credential"
+          condition = "AND"
+          commits = ['aeafd722167351c2786fec674dca7f9ce0f0cae6']
+          paths = ['^Tests/GAlarmCoreTests/GWeatherTransportTests\.swift$']
+          regexTarget = "line"
+          regexes = ['^\s*for text in \["http://api\.open-meteo\.com/v1/forecast","https://api\.open-meteo\.com\.evil\.example/v1/forecast","https://api\.open-meteo\.com:443/v1/forecast","https://user@api\.open-meteo\.com/v1/forecast","https://api\.open-meteo\.com/v1/other","https://api\.open-meteo\.com/v1/forecast#x"\] \{\s*$']
           TOML
           touch "$tmp/.gitleaksignore"
           mkdir "$tmp/reports"
