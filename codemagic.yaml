@@ -1,0 +1,47 @@
+# Manual personal/hobby build only. No Apple credentials, signing or publishing.
+workflows:
+  galarm-altstore:
+    name: G Alarm Native - AltStore test IPA (unsigned)
+    instance_type: mac_mini_m2
+    max_build_duration: 25
+    environment:
+      xcode: "26.2"
+    scripts:
+      - name: Check toolchain
+        script: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          fi
+          xcodegen --version
+          xcodebuild -version
+      - name: Test and build for physical iPhone
+        script: |
+          set -euo pipefail
+          bash scripts/verify-ios.sh
+      - name: Package unsigned IPA for local signing
+        script: |
+          set -euo pipefail
+          shopt -s nullglob
+          apps=(build/native/run.*/DerivedData/Build/Products/Debug-iphoneos/GAlarm.app)
+          [[ ${#apps[@]} -eq 1 ]]
+          app="${apps[0]}"
+          [[ -d "$app/PlugIns/GAlarmLiveActivity.appex" ]]
+          mkdir -p build/altstore
+          stage=$(mktemp -d)
+          trap 'rm -rf "$stage"' EXIT
+          mkdir -p "$stage/Payload"
+          /usr/bin/ditto "$app" "$stage/Payload/GAlarm.app"
+          output="$PWD/build/altstore/GAlarm-Native-0.25.5-unsigned.ipa"
+          /usr/bin/ditto -c -k --keepParent "$stage/Payload" "$output"
+          unzip -t "$output"
+          unzip -Z1 "$output" | grep -Fx 'Payload/GAlarm.app/Info.plist'
+          unzip -Z1 "$output" | grep -Fx 'Payload/GAlarm.app/PlugIns/GAlarmLiveActivity.appex/Info.plist'
+          (cd build/altstore && shasum -a 256 GAlarm-Native-0.25.5-unsigned.ipa > GAlarm-Native-0.25.5-unsigned.ipa.sha256)
+          echo "Unsigned IPA: sign locally with AltStore Classic; device behavior remains unverified."
+    artifacts:
+      - build/altstore/*.ipa
+      - build/altstore/*.sha256
+      - build/native/run.*/build.log
+      - build/native/run.*/build-evidence.txt
+      - build/native/run.*/Build.xcresult

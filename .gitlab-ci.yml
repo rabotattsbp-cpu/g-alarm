@@ -1,7 +1,20 @@
 stages:
   - test
   - deploy
-  - verify
+
+core-check:
+  stage: test
+  image: swift:6.2.1
+  script:
+    - swift --version
+    - swift test
+    - swift test
+    - swiftc -frontend -parse App/*.swift Shared/*.swift LiveActivity/*.swift
+    - swift scripts/audit-icons.swift
+    - swift scripts/check-build-config.swift
+    - bash -n scripts/verify-ios.sh
+  rules:
+    - if: '$CI_COMMIT_BRANCH'
 
 preview-check:
   stage: test
@@ -9,28 +22,20 @@ preview-check:
   script:
     - npm install --no-save --no-audit --no-fund playwright@1.55.0
     - node preview/test.mjs
-    - node preview/test.mjs
-  artifacts:
-    when: always
-    paths:
-      - audit-shots/
-    expire_in: 14 days
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-    - if: '$CI_COMMIT_BRANCH == "power-0.9.19"'
 
 preview:
   stage: deploy
   image: alpine:3.22
   script:
     - mkdir -p public
-    - cp preview/index.html preview/sw.js public/
-    - sed -i "s/__G_ALARM_BUILD__/$CI_COMMIT_SHA/g" public/index.html public/sw.js
+    - cp preview/index.html public/index.html
+    - sed -i "s/__G_ALARM_BUILD__/$CI_COMMIT_SHA/g" public/index.html
     - |
       printf '{"build":"%s"}\n' "$CI_COMMIT_SHA" > public/version.json
     - test -s public/index.html
     - test -s public/version.json
-    - test -s public/sw.js
     - 'echo "Preview: ${CI_PAGES_URL}"'
   pages: true
   artifacts:
@@ -39,12 +44,45 @@ preview:
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
 
-# Deployment success alone does not establish that a phone can download the site.
-# Anonymous verification is intentional. A restricted site reports a distinct blocker.
-preview-live-check:
-  stage: verify
-  image: node:22-alpine
+# Source archive only: no Apple SDK, no signing, no public deployment.
+native-source:
+  stage: deploy
+  image: swift:6.2.1
+  needs: [core-check]
   script:
-    - node preview/verify-live.mjs
+    - mkdir -p native-dist
+    - git archive --format=zip --prefix=GAlarm/ --output=native-dist/GAlarm-native-source.zip "$CI_COMMIT_SHA" App LiveActivity Shared Sources Tests Package.swift project.yml scripts/verify-ios.sh scripts/audit-icons.swift scripts/check-build-config.swift RELEASE-GATE.md README.md DEVICE-QA.md NATIVE-BUILD.md codemagic.yaml G-ECOSYSTEM.md
+    - cd native-dist
+    - sha256sum GAlarm-native-source.zip > GAlarm-native-source.zip.sha256
+    - test -s GAlarm-native-source.zip
+    - printf 'commit=%s\n' "$CI_COMMIT_SHA" > SOURCE-REVISION.txt
+  artifacts:
+    name: GAlarm-native-source-${CI_COMMIT_SHORT_SHA}
+    paths:
+      - native-dist/
+    expire_in: 30 days
   rules:
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_BRANCH == "native-0.9"'
+
+# Only for a user-provided macOS shell runner with Xcode 26+ and XcodeGen.
+# No hosted macOS runner or paid service is enabled here.
+ios-native-build:
+  stage: deploy
+  tags: [galarm-macos]
+  needs: [core-check]
+  timeout: 25 minutes
+  script:
+    - bash scripts/verify-ios.sh
+  artifacts:
+    when: always
+    paths:
+      - build/native/run.*/build.log
+      - build/native/run.*/build-evidence.txt
+      - build/native/run.*/Build.xcresult/
+      - build/native/run.*/GAlarm-unsigned-app.zip
+      - build/native/run.*/GAlarm-unsigned-app.zip.sha256
+    expire_in: 7 days
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "native-0.9" && $G_ALARM_NATIVE_RUNNER == "enabled"'
+      when: manual
+      allow_failure: true

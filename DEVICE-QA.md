@@ -48,3 +48,133 @@
 - События на весь день, начавшиеся ранее, завершившиеся, переход через полночь, смена часового пояса, обновление календаря и переход в фон. Включение сводки не меняет системные будильники.
 - Озвучивание на русском, остановка, фон, входящий звонок, Bluetooth, отсутствие русского голоса, одновременный системный будильник. Не включать автоматическое озвучивание до проверок.
 - Команды «Джи, разбуди меня завтра в семь утра», «будильник на восемь вечера», некорректное «19 утра», отказ от подтверждения. Проверить реальные фразы Siri/диктовки.
+
+## 0.7 — проверка подтверждения отмены (обязательно на iPhone)
+- Сохранить неизменённый активный сигнал: системный идентификатор не меняется, второй сигнал не появляется.
+- Смоделировать задержку/ошибку отмены: журнал остаётся незавершённым, успешное сохранение не показывается до подтверждения отсутствия старого ID.
+- Новый сигнал успел сработать до отмены старого: старый не отменяется, если повторное чтение обнаружило отсутствие нового ID.
+- Новый сигнал исчез после подтверждённой отмены старого: запись остаётся выключенной, приложение не планирует сигнал повторно скрытно.
+- Проверить смену разрешения и устаревшие данные интерфейса при удалении.
+- Принудительное завершение между schedule и cancel: окно одновременного существования двух сигналов всё ещё возможно. До испытаний не считать устранённым и не использовать приложение как единственный будильник.
+
+## 0.7.1 — позднее изменение системного списка (не проведено на iPhone)
+- Позднее появление нового ID после первого чтения не должно превращать его в потерянный сигнал вне журнала; при изменившихся наблюдениях сохранить pending и повторить сверку.
+- Позднее возвращение старого ID при удалении: не фиксировать завершение, пока отмена не подтверждена.
+- Отзыв разрешения во время сверки: показывать ошибку, не подтверждать удаление. При восстановлении разрешения повторить сверку.
+- Повторить все предыдущие тесты. Гонка между системным вызовом и сохранением остаётся возможной; не считать дублирование полностью устранённым.
+
+## 0.7.2 — исполнитель восстановления (не проведено на iPhone)
+- Проверить задержанное обновление системного списка: не более трёх попыток сверки до выхода с предупреждением.
+- Ошибка отмены или отсутствие её подтверждения: не повторять отмену немедленно в том же вызове; сохранить журнал, проверить восстановление при новом системном обновлении.
+- Отозвать разрешение между чтениями и перед отменой; проверить отсутствие ложного успеха и сохранность архива.
+- Повторить все предыдущие проверки. Системные операции и запись на диск не атомарны, риск двойного сигнала при аварии остаётся.
+
+## 0.7.3 — идемпотентность и подтверждение (не проведено на iPhone)
+- Повторить одну и ту же попытку создания после ошибки schedule, если система уже создала сигнал: не создавать второй сигнал; успех только после подтверждения журнала.
+- Повторить создание после выключенной промежуточной записи и смены системного UUID; логический ID сохраняется после перезапуска, повторы находят ту же запись.
+- Открыть старый архив без creationID и проверить неизменённое сохранение, замену, удаление и повтор. Проверить устаревший редактор после смены системного UUID.
+- Одинаковое время двух намеренно созданных разных будильников разрешено. Реальные гонки AlarmKit и восстановление после поздней доставки системных событий требуют предыдущих сценариев.
+
+## 0.7.4 — синхронизация событий (не проведено на iPhone)
+- Получить несколько системных уведомлений во время запроса разрешения или планирования; после завершённого сохранения выполняется одна дополнительная сверка, без параллельной мутации.
+- При неподтверждённой отмене не повторять системный вызов немедленно из завершения операции. При новом уведомлении или возвращении приложения на передний план проверить восстановление журнала.
+- При первом запуске и ошибке чтения системного списка отображается предупреждение до успешной сверки. Проверить отмену, закрытие приложения и повторный запуск; очередь в памяти не заменяет сохранённый журнал.
+
+## 0.7.5 — целостность архива (не проведено на iPhone)
+- Проверить первый запуск, миграцию, нормальную запись и восстановление pending после перезапуска.
+- В тестовой сборке имитировать изменение, повреждение, удаление архива и ошибку записи; не перезаписывать неожиданные данные, не отменять сигналы после обнаруженной ошибки. Проверить блокировку и отображение предупреждения.
+- Проверить доступность защищённых файлов при блокировке телефона и после перезапуска. Не считать отказ чтения первым запуском. Отдельно проверить сценарий исчезновения файла между запусками; полной защиты от такого случая пока нет.
+
+## 0.7.6 — Dynamic Island (не проведено на iPhone)
+- Обычный сигнал без отсчёта и snooze: не зависит от разрешения Live Activities; проверить звук.
+- Включить отсчёт за 5 минут для разового и недельного сигнала; проверить время начала, компактный/минимальный/расширенный островок, экран блокировки и StandBy, переход в приложение без создания нового сигнала.
+- Сигнал менее чем через 5 минут, переход суток и часового пояса, совместный preAlert и postAlert, повторное откладывание, отключение Live Activities до/после планирования, перезапуск, Focus, авиарежим. Проверить отсутствие нежелательной паузы и повторов, звук и точное время.
+- Не включать отсчёт по умолчанию до подтверждения на устройстве; iOS управляет доступностью и отображением островка.
+
+## Native 0.9 — обязательная проверка сборки
+- Выполнить scripts/verify-ios.sh на Mac с iOS 26+ SDK. Подтвердить наличие arm64 приложения и встроенного GAlarmLiveActivity.appex, совпадение версий, требуемые Info.plist.
+- Подписать оба target одной командой и проверить установку на физический iPhone. Повторить все сценарии ядра, Dynamic Island, погоды, календаря, App Intents и пресетов. Без этого релиз заблокирован.
+
+## 0.14.0 — расширенная интеграция iOS (не проведено на устройстве)
+- Добавить виджеты G Alarm и Команда G на экран Домой и экран блокировки; проверить все четыре формата, контраст и VoiceOver.
+- В приложении Команды выбрать «Открыть команду G» и назначить на кнопку действия iPhone. Проверить холодный запуск, разблокировку и запуск из Siri. Микрофон не должен включаться автоматически.
+- Внешние ссылки home/new/command открывают только экран, не создают сигнал. Некорректные URL и конфликтующие открытые редакторы игнорируются.
+- Если сигнал пришёл при открытом редакторе, после закрытия показать экран активного сигнала. Не закрывать несохранённый редактор автоматически.
+- Проверить тактильную отдачу при открытии корзины, переходе порога свайпа и остановке сигнала; переключатель отключает её. Звук и системный сигнал не зависят от тактильной отдачи.
+- Проверить микрофон, локальный ИИ, отмену, уход в фон, запрет доступа и восстановление аудиосессии.
+
+## 0.15.0 — редактор и сохранность (не проведено на устройстве)
+- Сравнить новый и существующий будильник: одинаковые размеры карточек, верхних кнопок и нижнего слота; удаление видно только у существующего. Проверить 24-часовые колёса, все пресеты, отдельные дни, сигнал, snooze, замок и Dynamic Island.
+- Открыть редактор существующего будильника, изменить исходную запись/системный статус, попробовать сохранить или удалить: устаревшее действие отклонено. Защищённая запись требует сохранения снятия замка перед удалением.
+- После успешного создания архива удалить файл в тестовой среде, перезапустить: не загружать устаревшие UserDefaults, не создавать пустой архив, не отменять неизвестные системные сигналы. Метка не заменяет резервную копию.
+- Повторить все предыдущие тесты. Подпись и тесты iPhone обязательны.
+
+## 0.16.0 — диагностика и G Sleep (не проверено на iPhone)
+- Проверить диагностику без разрешения, при повреждённом архиве, незавершённой операции, расхождениях системного списка и отключённых Live Activities. Диагностика ничего не меняет и не обещает срабатывание.
+- G Sleep: ближайший сигнал, 4–12 часов планируемого сна и 0–60 минут подготовки, переход суток и часового пояса, недостаток времени и выключенные сигналы. Не менять будильники.
+- Первый запрос микрофона не прерывается системным диалогом; при уходе в фон запись останавливается; слишком длинная команда не обрезается до исполняемой.
+
+## 0.17.0 — настройки и резервное копирование (не проверено на iPhone)
+- Сигнал «Мягкое пробуждение»: проверить 20 секунд, плавное изменение амплитуды, системную громкость, повторение, блокировку, Focus, авиарежим и перезапуск. Не считать громкость системного сигнала управляемой приложением.
+- Изменить предпочтения звука и snooze: применяются только к новым записям в редакторе и G Core; проверить предпросмотр и подтверждение, старые записи не меняются.
+- Экспорт через Файлы, импорт с предпросмотром, отмена, неверный формат, слишком большой файл, повторный импорт, конфликт ID, повреждённый архив и pending. Импорт добавляет только выключенные записи, не удаляет и не создаёт системные сигналы. Проверить работу на iPhone.
+
+## 0.18.0 — календарь и энергопотребление (не проверено на iPhone)
+- События сегодня и завтра: только после разрешения, без изменений календаря. Проверить истечение свежести, отзыв разрешения, изменение/удаление события перед подтверждением, текущие/весь день/прошедшие события, несколько встреч, переход суток и DST. Запас задаётся явно, без маршрута. Если точная дата не представима ближайшим относительным сигналом, не создавать его.
+- Озвучить сводку с ближайшим будильником по расписанию, прервать при сигнале. Сверить данные при изменении календаря.
+- Без выбранного города не должно быть погодного цикла; обычный интервал 5 мин, энергосбережение 15 мин, только foreground. Измерить реальный расход батареи и задержки при ручном обновлении.
+
+## 0.19.0 — G Ecosystem (не проверено на iPhone)
+- Команды «сколько будильников», «когда ложиться спать», «проверь будильники» используют версионированный локальный контракт чтения. Отказ при недоступном или устаревшем состоянии, отсутствие изменений в системном расписании. Проверить голосом, текстом и через Siri.
+- Изменение настроек сигнала после календарного предложения требует повторной проверки. Сигнал и snooze отображаются до подтверждения.
+
+## 0.20.0 — G Core, звук, защита (не проверено на iPhone)
+- Уточнение черновика «а на восемь», «по выходным»: сохранить предыдущие параметры, показать полную команду и потребовать нового подтверждения. Проверить истечение 5 минут, фон, звонок, неоднозначные фразы, изменённый текст и отказ. Не редактировать уже установленный сигнал через контекст.
+- Проверить побайтовое совпадение сигналов до и после оптимизации, воспроизведение и реальное время генерации/память на iPhone.
+- Проверить NSFileProtection после записи архива, до первого разблокирования после перезапуска, после разблокирования, при обычной блокировке. Системное срабатывание не должно зависеть от доступа к файлу. Экспорт JSON не имеет отдельного шифрования.
+
+## 0.20.1 — аудит кода, интерфейса и символов
+- Проверить диагностику SF Symbols на iPhone; ни один символ из каталога не должен быть недоступен. Проверить виджеты, экран сигнала, главный экран, редактор, G Core, G Sleep и настройки при Dynamic Type и VoiceOver.
+- Активный сигнал блокирует обычное создание/изменение/удаление, но не системную остановку/отложить. Проверить звонок во время разрешения и предпросмотра звука, прерывания аудиосессии и изменение аудиоустройства. Сохранить открытый черновик.
+- Проверить запрет подтверждения старого черновика во время или после предложения ИИ, и чтение изменённого списка с прежним количеством записей.
+
+## 0.21.0 — G Design / G Motion
+- Compare main, editor, ringing screen and widget to previous approved palette and dimensions. Verify dynamic type and actual system symbols. The shared design constants keep previous native values; web and native layouts are still separate.
+- Short left swipe reveals, right swipe of at least 28 points closes an open row, vertical motion does not delete. Release beyond half may delete only when unlocked. Verify gesture cancellation, haptic feedback and Reduce Motion on device.
+
+## 0.22.0 — G Security / G Recovery
+- Export AES-256-GCM JSON with newly generated 256-bit key, confirm key saved separately; import valid file, wrong key, altered ciphertext, oversize and legacy JSON. Ensure no plaintext in exported envelope and no persistent recovery key. Copy key only to local pasteboard with 120-second expiry. Verify actual Files picker, export cancellation and key handling on device.
+- Initial archive read failure: retry after unlocking, missing/corrupt file remains blocked, valid file read only without rewriting or cancelling signals. A failure during a later mutation remains blocked. Never automatically replace the archive from a backup.
+
+## 0.23.0 — G Audio / G Sleep / G Intelligence
+- Verify six original tones in preview and system alarms, including Horizon (12s) and Breeze (8s), and old archives. Existing filenames and old waveforms remain unchanged. Test actual iOS playback, lock screen and system volume. One in-memory asset cache only; matching disk assets are reused, corrupted bytes replaced atomically.
+- Seven calendar days display the earliest predicted signal and number of records firing that day; one-shot only once, disabled excluded, DST and midnight checked. Hints compare explicit chosen sleep duration with available time; not health monitoring or behavioral inference. No Apple Health permissions or automatic scheduling added.
+
+## 0.24.0 — G Calendar / G Sync
+- Verify separate preparation and travel durations, manual travel estimate only, old preparation preference preserved and travel defaults to zero. Check earlier recurring alarm on target day even if a one-shot occurs today. Confirm again after event/default changes.
+- Export/import G-profile JSON using Files. Check all seven settings, malformed and unsupported versions, stale preview and explicit approval; no existing alarms or system permissions modified. No cloud synchronization, cross-app execution, route or location access added.
+
+## 0.25.0 — optimization and release gate
+- Compare shared projection with the day-by-day reference across DST, one-shot, weekly repeats, disabled records and equal timestamps. G Sleep uses a single minute timeline for its plan and weekly view.
+- Check version/build consistency for app and widget and artifact filenames. Release 1.0 remains blocked; follow RELEASE-GATE.md. Physical device QA and signing are not completed.
+
+## 0.25.1 — transaction boundary stabilization
+- Calendar changes while an AlarmKit permission prompt is visible: re-read events and profile before dispatch. Invalidated proposals must not create even a disabled phantom record before dispatch. Prepare tone and verify availability before writing pending journal; if system scheduling is attempted, preserve existing recovery semantics.
+- When a pending replacement rings before reconciliation, show its exact system ID for explicit stop/snooze; do not expose unknown IDs. Automatic journal cancellation must reject an alerting target. Test concurrent system updates, reboot and permission changes on iPhone. The OS may still change state between observations and calls; these checks are not an atomic AlarmKit transaction.
+
+## 0.25.2 — fault and stress testing
+- Reject system UUID collisions with another record's logical key and a pre-existing OS alarm before dispatch. Invalid archives remain untouched. Local journal reads bounded to 8 MiB; oversized files block edits rather than being erased. Validate pre-existing archives on device.
+- Deterministic stress tests simulate stable and changing ID observations, authorization/cancel/read failures, repeated save requests, queued refreshes, disk corruption and archive size limits. Simulation is not real AlarmKit or physical crash/thermal QA.
+
+## 0.25.3 — privacy, network and power preflight
+- Verify weather requests use ephemeral sessions, no cookies/credential store/cache, exact HTTPS endpoint, no redirects and 128 KiB response ceiling. Manual city queries are bounded; geocoder Apple receives typed city, approximate coordinates go to Open-Meteo. Forget city while loading, background during geocoding/streaming, switch cities and return foreground: old responses must not update state. Verify cancellation and real energy measurements on iPhone.
+- Microphone may not start after permission returns while app is inactive. Recovery key obscured when inactive, cleared on background except in-progress export; copy remains local with expiry. App switcher privacy protection requires visual device QA; no claim of secure memory erasure.
+- Build preflight rejects unexpected location permissions, insecure transport exceptions and background modes; inspect final Info.plist on macOS. Privacy manifest and distribution compliance remain a release review item.
+
+## 0.25.4 — cross-target and build compatibility
+- Open all three widget routes and Siri/AppIntent command while editor, settings, command sheet or ringing screen is open. The existing screen must never be replaced; an incoming blocked command requires a new invocation. No automatic microphone or schedule change.
+- Build the source ZIP on macOS, validate app/widget bundle versions against project.yml, verify the revision and SHA-256; archive build-evidence.txt. Run macOS CryptoKit tests as well as the Linux suite. No signed IPA is produced by source CI.
+
+## 0.25.5 — audit 2.0
+- Reject oversized/multiline raw commands before normalization; explicit one-shot refinement must override daily/weekly recurrence. Confirm unchanged command and defaults after permission and before dispatch, recheck first signal immediately before journal write.
+- Clamp sleep duration before integer conversion. Reject non-finite wake times. Keep encrypted JSON envelope bounded without redundant slash escaping. No layout or approved colors changed. Native device QA remains mandatory.

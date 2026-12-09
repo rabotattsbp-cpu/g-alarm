@@ -31,16 +31,49 @@ public struct AlarmCommand: Codable, Equatable, Sendable {
         return record
     }
     public static func parse(_ raw: String) throws -> Self {
-        let cleaned = raw.lowercased().trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression).trimmingCharacters(in: CharacterSet(charactersIn: ".!"))
+        guard raw.utf8.count <= 512, !raw.contains("\n"), !raw.contains("\r") else { throw Failure.unsupported }
+        var cleaned = raw.lowercased().trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression).trimmingCharacters(in: CharacterSet(charactersIn: ".!"))
+        // Remove the explicit one-shot suffix before spoken-minute normalization: "один" is otherwise read as 01.
+        let explicitOnce = cleaned.hasSuffix(" один раз") || cleaned.hasSuffix(" однократно")
+        if explicitOnce { cleaned = cleaned.replacingOccurrences(of: #" (один раз|однократно)$"#, with: "", options: .regularExpression) }
         guard cleaned.utf8.count <= 512 else { throw Failure.unsupported }
         // Replace only complete number words, then let the strict grammar validate the result.
         let hours = ["ноль","один","два","три","четыре","пять","шесть","семь","восемь","девять","десять","одиннадцать","двенадцать","тринадцать","четырнадцать","пятнадцать","шестнадцать","семнадцать","восемнадцать","девятнадцать","двадцать","двадцать один","двадцать два","двадцать три"]
-        var normalized = cleaned
+        var normalized = cleaned.replacingOccurrences(of: #"\s*:\s*"#, with: ":", options: .regularExpression)
+        normalized = normalized.replacingOccurrences(of: #"^(?:(?:джи|g)[, ]+)?разбуди "#, with: "разбуди меня ", options: .regularExpression)
+        normalized = normalized.replacingOccurrences(of: #"^разбуди меня меня "#, with: "разбуди меня ", options: .regularExpression)
+        normalized = normalized.replacingOccurrences(of: #" (в будни|в будние дни)$"#, with: " по будням", options: .regularExpression)
+        normalized = normalized.replacingOccurrences(of: #" (в выходные|на выходных)$"#, with: " по выходным", options: .regularExpression)
+        normalized = normalized.replacingOccurrences(of: #" ежедневно$"#, with: " каждый день", options: .regularExpression)
         for (number, word) in hours.enumerated().reversed() {
             // Only the hour immediately following an explicit time preposition.
             let pattern = "(?:(?<= на )|(?<= в ))" + word + "(?= |$)"
             normalized = normalized.replacingOccurrences(of: pattern, with: String(number), options: .regularExpression)
         }
+        // Dictation may produce "семь тридцать", "7 часов 30 минут" or "7 30".
+        // A whole time phrase after a preposition is required; trailing content is still validated below.
+        let minuteWords = ["ноль","одна","две","три","четыре","пять","шесть","семь","восемь","девять","десять","одиннадцать","двенадцать","тринадцать","четырнадцать","пятнадцать","шестнадцать","семнадцать","восемнадцать","девятнадцать"]
+        let tens = ["двадцать","тридцать","сорок","пятьдесят"]
+        var spoken: [(String, Int)] = minuteWords.enumerated().map { ($0.element, $0.offset) }
+        spoken += [("один",1),("два",2)]
+        for (i, ten) in tens.enumerated() {
+            let base = (i + 2) * 10
+            spoken.append((ten, base))
+            for unit in 1...9 {
+                spoken.append((ten + " " + minuteWords[unit], base + unit))
+                if unit <= 2 { spoken.append((ten + " " + (unit == 1 ? "один" : "два"), base + unit)) }
+            }
+        }
+        // "ноль пять" and "ноль один" are common recognizer output.
+        for unit in 0...9 { spoken.append(("ноль " + minuteWords[unit], unit)) }
+        spoken += [("ноль один",1),("ноль два",2)]
+        normalized = normalized.replacingOccurrences(of: #"(?<=\d) (час|часа|часов)(?= |$)"#, with: "", options: .regularExpression)
+        for (word, minute) in spoken.sorted(by: { $0.0.count > $1.0.count }) {
+            let pattern = #"(?<=\d) "# + word + #"(?= |$)"#
+            normalized = normalized.replacingOccurrences(of: pattern, with: String(format: ":%02d", minute), options: .regularExpression)
+        }
+        normalized = normalized.replacingOccurrences(of: #"(?<=\d) ([0-9]{2})(?= |$)"#, with: ":$1", options: .regularExpression)
+        normalized = normalized.replacingOccurrences(of: #"(:[0-9]{2}) (минута|минуты|минут)(?= |$)"#, with: "$1", options: .regularExpression)
         // Explicit morning/evening only; reject contradictory times rather than guess.
         if let match = normalized.range(of: #"[0-9]{1,2}(?::[0-9]{2})? (утра|вечера)(?= |$)"#, options: .regularExpression) {
             let parts = normalized[match].split(separator: " ")
@@ -50,14 +83,14 @@ public struct AlarmCommand: Codable, Equatable, Sendable {
             let time = String(converted) + (clock.count == 2 ? ":" + String(clock[1]) : "")
             normalized.replaceSubrange(match, with: time)
         }
-        let pattern = #"^(?:(?:джи|g)[, ]+)?(?:поставь будильник|установи будильник|будильник|разбуди меня) (?:на |в )?(?:(завтра) (?:на |в )?)?([0-9]{1,2})(?::([0-9]{2}))?(?: (по будням|по выходным|каждый день|завтра))?$"#
+        let pattern = #"^(?:(?:джи|g)[, ]+)?(?:поставь будильник|установи будильник|будильник|разбуди меня) (?:на |в )?(?:(завтра) (?:на |в )?)?([0-9]{1,2})(?::([0-9]{2}))?(?: (по будням|по выходным|каждый день|завтра|один раз|однократно))?$"#
         guard let regex = try? NSRegularExpression(pattern: pattern), let match = regex.firstMatch(in: normalized, range: NSRange(normalized.startIndex..., in: normalized)) else { throw Failure.unsupported }
         func group(_ index: Int) -> String? { Range(match.range(at: index), in: normalized).map { String(normalized[$0]) } }
         guard let h = group(2).flatMap(Int.init) else { throw Failure.invalidTime }
         let m = group(3).flatMap(Int.init) ?? 0
         guard (0..<24).contains(h), (0..<60).contains(m) else { throw Failure.invalidTime }
         let suffix = group(4)
-        if group(1) != nil && suffix != nil { throw Failure.unsupported }
+        if (group(1) != nil && suffix != nil) || (explicitOnce && (group(1) != nil || suffix != nil)) { throw Failure.unsupported }
         let mode: Repeat
         switch suffix { case "по будням": mode = .weekdays; case "по выходным": mode = .weekend; case "каждый день": mode = .daily; case "завтра": mode = .tomorrow; default: mode = group(1) == nil ? .next : .tomorrow }
         return Self(hour: h, minute: m, repeatMode: mode)

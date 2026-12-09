@@ -18,8 +18,17 @@ public struct AlarmRecord: Identifiable, Codable, Equatable, Sendable {
     public var days: Set<Weekday>
     public var enabled: Bool
     public var snooze: SnoozeInterval?
-    public init(id: UUID = UUID(), hour: Int = 7, minute: Int = 0, label: String = "Будильник", days: Set<Weekday> = [], enabled: Bool = false, snooze: SnoozeInterval? = nil) {
-        self.id = id; self.hour = hour; self.minute = minute; self.label = label; self.days = days; self.enabled = enabled; self.snooze = snooze
+    public var tone: AlarmTone?
+    // Optional for decoding pre-lock archives.
+    public var deletionLocked: Bool?
+    public var isProtectedFromDeletion: Bool { deletionLocked == true }
+    // Stable logical identity for retries; older archives decode without this optional field.
+    public var creationID: UUID?
+    // Optional for compatibility with existing archives. nil means disabled.
+    public var islandLeadTime: IslandLeadTime?
+    public var creationKey: UUID { creationID ?? id }
+    public init(id: UUID = UUID(), hour: Int = 7, minute: Int = 0, label: String = "Будильник", days: Set<Weekday> = [], enabled: Bool = false, snooze: SnoozeInterval? = nil, creationID: UUID? = nil, islandLeadTime: IslandLeadTime? = nil, tone: AlarmTone? = nil) {
+        self.id = id; self.hour = hour; self.minute = minute; self.label = label; self.days = days; self.enabled = enabled; self.snooze = snooze; self.creationID = creationID; self.islandLeadTime = islandLeadTime; self.tone = tone
     }
     public var valid: Bool { (0..<24).contains(hour) && (0..<60).contains(minute) && !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     public var clockText: String { String(format: "%02d:%02d", hour, minute) }

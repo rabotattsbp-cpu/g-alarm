@@ -1,6 +1,17 @@
 import Foundation
 
-public enum JournalError: Error, Equatable { case invalidArchive, invalidChange }
+public enum JournalError: LocalizedError, Equatable {
+    case invalidArchive, invalidChange, cancellationUnconfirmed, systemStateChanged, archiveChanged
+    public var errorDescription: String? {
+        switch self {
+        case .invalidArchive: "Архив будильников повреждён или содержит некорректные записи."
+        case .invalidChange: "Незавершённое или недопустимое изменение будильника."
+        case .cancellationUnconfirmed: "Система ещё не подтвердила отмену старого сигнала."
+        case .systemStateChanged: "Список системных сигналов изменился во время проверки. Требуется повторная сверка."
+        case .archiveChanged: "Архив изменился или исчез. Изменения заблокированы; требуется проверка данных."
+        }
+    }
+}
 
 /// Written before any system mutation. The old records remain intact until reconciliation.
 public struct AlarmChange: Codable, Equatable, Sendable {
@@ -18,13 +29,20 @@ public struct AlarmSnapshot: Codable, Equatable, Sendable {
         self.records = records; self.pending = pending
     }
     public func validate() throws {
-        guard records.allSatisfy(\.valid), Set(records.map(\.id)).count == records.count else { throw JournalError.invalidArchive }
+        guard records.allSatisfy(\.valid), Set(records.map(\.id)).count == records.count, Set(records.map(\.creationKey)).count == records.count else { throw JournalError.invalidArchive }
+        // A system UUID must never alias another record's logical identity.
+        let owners = Dictionary(uniqueKeysWithValues: records.map { ($0.creationKey, $0.id) })
+        guard records.allSatisfy({ record in owners[record.id].map { $0 == record.id } ?? true }) else { throw JournalError.invalidArchive }
         if let p = pending {
             guard p.oldID != nil || p.replacement != nil,
                   p.oldID.map({ id in records.contains { $0.id == id } }) ?? true,
                   p.replacement?.valid ?? true else { throw JournalError.invalidChange }
+            if p.replacement == nil, let oldID = p.oldID, records.first(where: { $0.id == oldID })?.isProtectedFromDeletion == true { throw JournalError.invalidChange }
             if let r = p.replacement {
-                guard !records.contains(where: { $0.id == r.id }) else { throw JournalError.invalidChange }
+                guard !records.contains(where: { $0.id == r.id || $0.creationKey == r.id || ($0.id != p.oldID && ($0.creationKey == r.creationKey || $0.id == r.creationKey)) }) else { throw JournalError.invalidChange }
+                if let oldID = p.oldID, let old = records.first(where: { $0.id == oldID }), r.creationID != nil {
+                    guard old.creationKey == r.creationKey else { throw JournalError.invalidChange }
+                }
             }
         }
     }
@@ -37,7 +55,7 @@ public struct AlarmSnapshot: Codable, Equatable, Sendable {
     public func recovery(activeIDs: Set<UUID>) throws -> RecoveryPlan {
         try validate()
         guard let p = pending else {
-            return RecoveryPlan(cancel: nil, result: reconciled(activeIDs: activeIDs))
+            return RecoveryPlan(cancel: nil, result: reconciled(activeIDs: activeIDs), watchedIDs: [], observedIDs: [])
         }
         var next = records
         var cancel: UUID?
@@ -53,10 +71,19 @@ public struct AlarmSnapshot: Codable, Equatable, Sendable {
             }
             if let r = p.replacement { next.append(r) }
         }
-        return RecoveryPlan(cancel: cancel, result: Self(records: next).reconciled(activeIDs: remaining))
+        let watchedIDs = Set([p.oldID, p.replacement?.id].compactMap { $0 })
+        return RecoveryPlan(cancel: cancel, result: Self(records: next).reconciled(activeIDs: remaining),
+                            watchedIDs: watchedIDs, observedIDs: activeIDs.intersection(watchedIDs))
     }
     private func reconciled(activeIDs: Set<UUID>) -> Self {
         Self(records: records.map { item in var r = item; r.enabled = activeIDs.contains(r.id); return r })
+    }
+    /// A successfully scheduled pending replacement can ring before its journal is committed.
+    /// Expose it for explicit stop/snooze only when the system reports that exact ID alerting.
+    public func ringingRecord(alertingIDs: Set<UUID>) -> AlarmRecord? {
+        var known = records
+        if let replacement = pending?.replacement { known.append(replacement) }
+        return known.filter { alertingIDs.contains($0.id) }.min { $0.id.uuidString < $1.id.uuidString }
     }
     public func unknownIDs(activeIDs: Set<UUID>) -> Set<UUID> {
         var known = Set(records.map(\.id)); if let r = pending?.replacement { known.insert(r.id) }
@@ -66,16 +93,69 @@ public struct AlarmSnapshot: Codable, Equatable, Sendable {
 public struct RecoveryPlan: Equatable, Sendable {
     public let cancel: UUID?
     public let result: AlarmSnapshot
+    // Keep the relevant pre-mutation observation, even if a provisional result drops an ID.
+    let watchedIDs: Set<UUID>
+    let observedIDs: Set<UUID>
+
+    /// Persist only after the system confirms that the intended cancellation completed.
+    /// Reconcile again against actual IDs, not the optimistic pre-cancellation snapshot.
+    public func confirmedResult(activeIDs: Set<UUID>) throws -> AlarmSnapshot {
+        if let cancel {
+            if activeIDs.contains(cancel) { throw JournalError.cancellationUnconfirmed }
+        } else if activeIDs.intersection(watchedIDs) != observedIDs {
+            // A late system update can change which alarm must be kept or cancelled.
+            // Never commit a stale plan and lose the only journal reference to its ID.
+            throw JournalError.systemStateChanged
+        }
+        return try result.recovery(activeIDs: activeIDs).result
+    }
 }
 
 public enum JournalDisk {
+    // Large enough for existing personal archives; reject oversized input without unbounded allocation.
+    public static let maxBytes = 8 * 1024 * 1024
     public static func load(from url: URL) throws -> AlarmSnapshot {
-        let result = try JSONDecoder().decode(AlarmSnapshot.self, from: Data(contentsOf: url))
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let data = try handle.read(upToCount: maxBytes + 1) ?? Data()
+        guard data.count <= maxBytes else { throw JournalError.invalidArchive }
+        let result = try JSONDecoder().decode(AlarmSnapshot.self, from: data)
         try result.validate(); return result
     }
+    /// Only a genuine missing file permits initialization or legacy migration.
+    /// Permission, decoding and I/O errors must not be interpreted as an empty archive.
+    public static func loadIfPresent(from url: URL, requiringExisting: Bool = false) throws -> AlarmSnapshot? {
+        do { return try load(from: url) }
+        catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            if requiringExisting { throw JournalError.archiveChanged }
+            return nil
+        }
+    }
+
+    /// The caller serializes access. This check is not an inter-process lock.
+    public static func verify(expected: AlarmSnapshot?, at url: URL) throws {
+        guard try loadIfPresent(from: url) == expected else { throw JournalError.archiveChanged }
+    }
+
+    /// Check the persisted journal before replacing it. Never overwrite an unexpected
+    /// valid archive, corrupt data, or a journal that disappeared since it was loaded.
+    public static func save(_ snapshot: AlarmSnapshot, replacing expected: AlarmSnapshot?, to url: URL) throws {
+        try snapshot.validate()
+        try verify(expected: expected, at: url)
+        try save(snapshot, to: url)
+        try verify(expected: snapshot, at: url)
+    }
+
     public static func save(_ snapshot: AlarmSnapshot, to url: URL) throws {
         try snapshot.validate()
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(snapshot).write(to: url, options: .atomic)
+        let data = try JSONEncoder().encode(snapshot)
+        guard data.count <= maxBytes else { throw JournalError.invalidArchive }
+        #if os(iOS)
+        // Allow access after first device unlock, not before. The system owns alarm execution.
+        try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        #else
+        try data.write(to: url, options: .atomic)
+        #endif
     }
 }

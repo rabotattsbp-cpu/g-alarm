@@ -6,6 +6,16 @@ public struct GCoreRequest: Codable, Equatable, Sendable {
     public let action: String
     public let text: String
     public init(text: String) { version = 1; action = "alarm.prepare"; self.text = text }
+    public enum Intent: Equatable, Sendable { case prepare(AlarmCommand), upcoming, edit(AlarmEditCommand), read(GCoreReadRequest) }
+    public func interpret() throws -> Intent {
+        guard version == 1, action == "alarm.prepare" else { throw Failure.unsupported }
+        guard text.utf8.count <= 512 else { throw Failure.tooLong }
+        let query = text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: ".!?")).replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).replacingOccurrences(of: #"^(джи|g)[, ]+"#, with: "", options: .regularExpression)
+        if ["когда следующий будильник","когда ближайший будильник","во сколько следующий будильник","покажи ближайший будильник","следующий будильник"].contains(query) { return .upcoming }
+        if let request = GCoreReadRequest.parse(normalized: query) { return .read(request) }
+        if let edit = try AlarmEditCommand.parse(query) { return .edit(edit) }
+        return .prepare(try prepare())
+    }
     public enum Failure: Error { case unsupported, tooLong }
     public func prepare() throws -> AlarmCommand {
         guard version == 1, action == "alarm.prepare" else { throw Failure.unsupported }

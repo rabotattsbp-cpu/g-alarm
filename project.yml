@@ -21,6 +21,8 @@ targets:
             CFBundleURLSchemes: [galarm]
         NSAlarmKitUsageDescription: G Alarm использует системные будильники, чтобы разбудить вас в выбранное время.
         NSCalendarsFullAccessUsageDescription: G Alarm читает события календаря для сводки дня только по вашему запросу.
+        NSSpeechRecognitionUsageDescription: G Alarm распознаёт голосовую команду только после нажатия кнопки.
+        NSMicrophoneUsageDescription: G Alarm использует микрофон для голосовой команды по вашему запросу.
         NSSupportsLiveActivities: true
         UILaunchScreen: {}
     dependencies:
@@ -33,8 +35,8 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: G Alarm
         INFOPLIST_KEY_NSAlarmKitUsageDescription: G Alarm использует системные будильники, чтобы разбудить вас в выбранное время.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        MARKETING_VERSION: '0.6.0'
-        CURRENT_PROJECT_VERSION: '6'
+        MARKETING_VERSION: '0.25.5'
+        CURRENT_PROJECT_VERSION: '255'
         INFOPLIST_KEY_NSSupportsLiveActivities: YES
   GAlarmLiveActivity:
     type: app-extension
@@ -42,6 +44,7 @@ targets:
     sources:
       - LiveActivity
       - Shared
+      - Sources/GAlarmCore/GAlarmRoute.swift
     info:
       path: LiveActivity/Info.plist
       properties:
@@ -50,7 +53,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.galarm.prototype.liveactivity
-        MARKETING_VERSION: '0.6.0'
-        CURRENT_PROJECT_VERSION: '6'
+        MARKETING_VERSION: '0.25.5'
+        CURRENT_PROJECT_VERSION: '255'
         SKIP_INSTALL: YES
         APPLICATION_EXTENSION_API_ONLY: YES
