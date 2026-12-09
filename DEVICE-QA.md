@@ -185,3 +185,6 @@
 
 ## Guardian 2.0 — pending device QA
 - Open diagnostics and command read results; wait 5 seconds, change alarm state, switch to Settings to revoke permission and return, change device time, go inactive/background. Prior green result must be hidden; recheck remains read-only. Verify no background diagnostics or repeated archive polling. Confirm history is bounded, deduplicated and cleared on process restart. Permission changes with no delivered event may remain undetected until expiration/recheck; diagnostics are not proof of actual sound playback.
+
+## Performance 2.0 — pending device QA
+- Verify initial selection from no city, changing/forgetting city, manual refresh spam, first forecast failure, retries after 15/30/60 minutes, recovery and low-power interval. During alarm mutation/response, ringing, archive lock or inactive/background state, optional weather requests must be refused/cancelled, with no stale response publication. Repeat foreground transitions while a request is in flight. No city means no automatic loop. Verify manual refresh can recover after 30 seconds without disabling automatic backoff. Measure real battery/memory; synthetic admission timings are not device measurements. Existing calendar/voice, recovery and system alarm semantics remain unchanged.

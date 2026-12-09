@@ -9,7 +9,7 @@ import UIKit
 private let accent = GDesign.accent
 private let dangerAccent = GDesign.danger
 private let bg = GDesign.background
-private struct WeatherRefreshKey: Equatable { let active: Bool; let place: WeatherPlace? }
+private struct WeatherRefreshKey: Equatable { let active: Bool; let hasCity: Bool }
 struct HomeView: View {
     @ObservedObject var store: AlarmStore
     @Environment(\.scenePhase) private var phase
@@ -22,7 +22,15 @@ struct HomeView: View {
     @State private var showSettings = false
     @State private var revealedAlarm: UUID?
     @AppStorage("g.haptics.enabled") private var hapticsEnabled = true
-    @StateObject private var weather = WeatherModel()
+    @StateObject private var weather: WeatherModel
+    init(store: AlarmStore) {
+        self.store = store
+        _weather = StateObject(wrappedValue: WeatherModel(store: store))
+    }
+    private var weatherAllowed: Bool {
+        GPerformance.allowsOptionalRequest(foreground: phase == .active, busy: store.busy || store.responseBusy,
+            criticalActivity: store.ringing != nil, archiveBlocked: store.archiveBlocked)
+    }
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -30,7 +38,7 @@ struct HomeView: View {
                     if let alarm = store.ringing {
                         Button { showRinging = true } label: { Label("Будильник звонит: \(alarm.label)", systemImage: "bell.fill") }.buttonStyle(.borderedProminent)
                     }
-                    TimeHeader(weather: weather)
+                    TimeHeader(weather: weather, optionalAllowed: weatherAllowed)
                     UpcomingAlarmCard(records: store.records, unconfirmed: store.warning != nil || store.busy || store.archiveBlocked)
                     MorningBriefView(weather: weather, store: store, stopRevision: store.confirmedStopRevision, alarmRinging: store.ringing != nil)
                     Button { commands.open() } label: { Label("Команда G", systemImage: "mic").frame(maxWidth: .infinity, alignment: .leading) }.buttonStyle(.bordered).disabled(!store.canEdit || store.ringing != nil)
@@ -89,13 +97,16 @@ struct HomeView: View {
                 })
             }
             .alert("G Alarm", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) { Button("OK") { store.error = nil } } message: { Text(store.error ?? "") }
-            .task(id: WeatherRefreshKey(active: GPerformance.allowsOptionalWork(foreground: phase == .active, busy: store.busy || store.responseBusy, criticalActivity: store.ringing != nil), place: weather.place)) {
-                guard GPerformance.allowsOptionalWork(foreground: phase == .active, busy: store.busy || store.responseBusy, criticalActivity: store.ringing != nil), weather.place != nil else {
-                    weather.suspend(); return
-                }
+            .onChange(of: weatherAllowed, initial: true) { _, allowed in
+                if !allowed { weather.suspend() }
+            }
+            .task(id: WeatherRefreshKey(active: weatherAllowed, hasCity: weather.place != nil)) {
+                // A selected city's first manual load owns its own request.
+                // A new task must not suspend that load just because there was no city before.
+                guard !Task.isCancelled, weatherAllowed, weather.place != nil else { return }
                 while !Task.isCancelled {
                     await weather.refresh()
-                    guard let interval = GRefreshPolicy.weatherInterval(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, hasCity: weather.place != nil) else { return }
+                    guard !Task.isCancelled, let interval = GRefreshPolicy.weatherInterval(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, hasCity: weather.place != nil) else { return }
                     do { try await Task.sleep(for: .seconds(interval)) } catch { break }
                 }
             }
@@ -208,6 +219,7 @@ struct UpcomingAlarmCard: View {
 }
 struct TimeHeader: View {
     @ObservedObject var weather: WeatherModel
+    let optionalAllowed: Bool
     private func skyTint(_ period: DayPeriod) -> Color {
         switch period {
         case .night: Color(red: 0.22, green: 0.28, blue: 0.52)
@@ -224,7 +236,7 @@ struct TimeHeader: View {
             let icon = period.symbol
             HStack { VStack(alignment: .leading, spacing: 6) { Text(title).font(.title3.bold()); Text(context.date, format: .dateTime.weekday(.wide).day().month(.wide)).font(.subheadline).foregroundStyle(.secondary) }; Spacer(); Image(systemName: icon).font(.system(size: 46)).foregroundStyle(period == .morning || period == .evening ? Color(red: 0.96, green: 0.72, blue: 0.45) : accent) }
         }
-        WeatherHeader(model: weather)
+        WeatherHeader(model: weather, optionalAllowed: optionalAllowed)
         }
                 .padding(20).background {
                     ZStack {

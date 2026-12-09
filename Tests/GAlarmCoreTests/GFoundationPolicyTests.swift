@@ -100,4 +100,68 @@ final class GFoundationPolicyTests: XCTestCase {
         XCTAssertEqual(history.issues.first, .permissionMissing)
         XCTAssertEqual(history.issues.last, .archiveUnavailable)
     }
+
+    func testOptionalRequestGateAllStates() {
+        for mask in 0..<16 {
+            XCTAssertEqual(GPerformance.allowsOptionalRequest(foreground: mask & 1 != 0,
+                busy: mask & 2 != 0, criticalActivity: mask & 4 != 0, archiveBlocked: mask & 8 != 0), mask == 1)
+        }
+    }
+
+    func testRequestBudgetManualAndAutomaticIntervals() {
+        var b = GPerformance.RequestBudget()
+        XCTAssertFalse(b.begin(at: 100, automaticInterval: 300, manual: true, allowed: false))
+        XCTAssertNil(b.lastAttempt)
+        XCTAssertTrue(b.begin(at: 100, automaticInterval: 300, manual: false, allowed: true))
+        XCTAssertFalse(b.begin(at: 129, automaticInterval: 300, manual: true, allowed: true))
+        XCTAssertTrue(b.begin(at: 130, automaticInterval: 300, manual: true, allowed: true))
+        b.success()
+        XCTAssertFalse(b.begin(at: 429, automaticInterval: 300, manual: false, allowed: true))
+        XCTAssertTrue(b.begin(at: 430, automaticInterval: 300, manual: false, allowed: true))
+        XCTAssertFalse(b.begin(at: 1329, automaticInterval: 900, manual: false, allowed: true))
+        XCTAssertTrue(b.begin(at: 1330, automaticInterval: 900, manual: false, allowed: true))
+    }
+
+    func testRequestBudgetFirstFailureAndExplicitRetry() {
+        var b = GPerformance.RequestBudget()
+        XCTAssertTrue(b.begin(at: 100, automaticInterval: 300, manual: true, allowed: true))
+        b.failure(at: 101)
+        XCTAssertEqual(b.retry.failures, 1)
+        XCTAssertFalse(b.begin(at: 1000, automaticInterval: 300, manual: false, allowed: true))
+        XCTAssertTrue(b.begin(at: 130, automaticInterval: 300, manual: true, allowed: true))
+        b.failure(at: 131)
+        XCTAssertEqual(b.retry.delay, 1800)
+        XCTAssertFalse(b.begin(at: 1930, automaticInterval: 300, manual: false, allowed: true))
+        XCTAssertTrue(b.begin(at: 1931, automaticInterval: 300, manual: false, allowed: true))
+        b.success()
+        XCTAssertEqual(b.retry.failures, 0)
+        XCTAssertFalse(b.begin(at: 1932, automaticInterval: 300, manual: true, allowed: true))
+    }
+
+    func testRequestBudgetClockAnomaliesAndReset() {
+        var b = GPerformance.RequestBudget()
+        for bad in [Double.nan, Double.infinity, -1] {
+            XCTAssertFalse(b.begin(at: bad, automaticInterval: 300, manual: true, allowed: true))
+            XCTAssertFalse(b.begin(at: 100, automaticInterval: bad, manual: false, allowed: true))
+        }
+        XCTAssertFalse(b.begin(at: 100, automaticInterval: 0, manual: true, allowed: true))
+        XCTAssertTrue(b.begin(at: 100, automaticInterval: 300, manual: true, allowed: true))
+        b.failure(at: 99)
+        XCTAssertEqual(b.retry.failures, 0)
+        XCTAssertFalse(b.begin(at: 99, automaticInterval: 300, manual: true, allowed: true))
+        b.reset()
+        XCTAssertTrue(b.begin(at: 99, automaticInterval: 300, manual: false, allowed: true))
+    }
+
+    func testRequestBudgetFloodHasBoundedAdmissions() {
+        var b = GPerformance.RequestBudget()
+        var admitted = 0
+        let start = ProcessInfo.processInfo.systemUptime
+        for i in 0..<100000 {
+            if b.begin(at: Double(i) / 100, automaticInterval: 300, manual: true, allowed: true) { admitted += 1 }
+        }
+        XCTAssertEqual(admitted, 34)
+        let elapsed = ProcessInfo.processInfo.systemUptime - start
+        print("G PERFORMANCE 100000 synthetic optional admissions; accepted=\(admitted); seconds=\(elapsed)")
+    }
 }
