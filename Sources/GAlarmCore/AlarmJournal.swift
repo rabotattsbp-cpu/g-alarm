@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 public enum JournalError: LocalizedError, Equatable {
     case invalidArchive, invalidChange, cancellationUnconfirmed, systemStateChanged, archiveChanged
@@ -114,11 +119,60 @@ public struct RecoveryPlan: Equatable, Sendable {
 public enum JournalDisk {
     // Large enough for existing personal archives; reject oversized input without unbounded allocation.
     public static let maxBytes = 8 * 1024 * 1024
+    // Inspect the directory entry without following the final symlink. POSIX
+    // ENOENT is the only absence signal; ambiguous Foundation errors are not.
+    private static func regularFileExists(at url: URL) throws -> Bool {
+        guard url.isFileURL, !url.path.isEmpty, !url.path.utf8.contains(0) else {
+            throw JournalError.invalidArchive
+        }
+        var info = stat()
+        let status = url.withUnsafeFileSystemRepresentation { path -> Int32 in
+            guard let path else { return -1 }
+            return lstat(path, &info)
+        }
+        if status != 0 {
+            let code = errno
+            if code == ENOENT { return false }
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(code))
+        }
+        guard (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG) else {
+            throw JournalError.invalidArchive
+        }
+        guard info.st_size >= 0, info.st_size <= maxBytes else {
+            throw JournalError.invalidArchive
+        }
+        return true
+    }
+
     public static func load(from url: URL) throws -> AlarmSnapshot {
-        let handle = try FileHandle(forReadingFrom: url)
+        // Open without following a final symlink or blocking on a FIFO. Check
+        // the actual opened descriptor, not just metadata from an earlier lookup.
+        guard try regularFileExists(at: url) else {
+            throw NSError(domain: NSCocoaErrorDomain,
+                          code: CocoaError.Code.fileReadNoSuchFile.rawValue)
+        }
+        let fd = url.withUnsafeFileSystemRepresentation { path -> Int32 in
+            guard let path else { return -1 }
+            return open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        }
+        guard fd >= 0 else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+        }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         defer { try? handle.close() }
-        let data = try handle.read(upToCount: maxBytes + 1) ?? Data()
-        guard data.count <= maxBytes else { throw JournalError.invalidArchive }
+        var info = stat()
+        guard fstat(fd, &info) == 0,
+              (info.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG),
+              info.st_size >= 0, info.st_size <= maxBytes else {
+            throw JournalError.invalidArchive
+        }
+        var data = Data()
+        // read(upToCount:) may return a short read before EOF. Bound total size.
+        while let chunk = try handle.read(upToCount: min(64 * 1024, maxBytes + 1 - data.count)),
+              !chunk.isEmpty {
+            data.append(chunk)
+            guard data.count <= maxBytes else { throw JournalError.invalidArchive }
+        }
         let result = try JSONDecoder().decode(AlarmSnapshot.self, from: data)
         try result.validate(); return result
     }
@@ -139,12 +193,13 @@ public enum JournalDisk {
     }
 
     public static func loadIfPresent(from url: URL, requiringExisting: Bool = false) throws -> AlarmSnapshot? {
-        do { return try load(from: url) }
-        catch {
-            guard isMissingFile(error) else { throw error }
+        guard try regularFileExists(at: url) else {
             if requiringExisting { throw JournalError.archiveChanged }
             return nil
         }
+        // Once an entry has been observed, any subsequent open/read error is
+        // a failure, even ENOENT caused by a concurrent removal.
+        return try load(from: url)
     }
 
     /// The caller serializes access. This check is not an inter-process lock.
@@ -166,6 +221,8 @@ public enum JournalDisk {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let data = try JSONEncoder().encode(snapshot)
         guard data.count <= maxBytes else { throw JournalError.invalidArchive }
+        // Never replace a directory, symlink, special file or oversized archive.
+        _ = try regularFileExists(at: url)
         #if os(iOS)
         // Allow access after first device unlock, not before. The system owns alarm execution.
         try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])

@@ -37,6 +37,60 @@ final class ArchiveIntegrityTests: XCTestCase {
             XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
         }
     }
+    func testSymlinkToValidArchiveCannotBeReadOrReplaced() throws {
+        try withArchive { url in
+            let target = url.deletingLastPathComponent().appendingPathComponent("real.json")
+            let snapshot = AlarmSnapshot(records: [AlarmRecord()])
+            try JournalDisk.save(snapshot, to: target)
+            let bytes = try Data(contentsOf: target)
+            try FileManager.default.createSymbolicLink(at: url, withDestinationURL: target)
+            XCTAssertThrowsError(try JournalDisk.load(from: url))
+            XCTAssertThrowsError(try JournalDisk.loadIfPresent(from: url))
+            XCTAssertThrowsError(try JournalDisk.save(AlarmSnapshot(), replacing: nil, to: url))
+            XCTAssertThrowsError(try JournalDisk.save(AlarmSnapshot(), to: url))
+            XCTAssertEqual(try Data(contentsOf: target), bytes)
+            XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: url.path), target.path)
+        }
+    }
+    func testDanglingSymlinkIsNotMissing() throws {
+        try withArchive { url in
+            let target = url.deletingLastPathComponent().appendingPathComponent("missing.json")
+            try FileManager.default.createSymbolicLink(at: url, withDestinationURL: target)
+            XCTAssertThrowsError(try JournalDisk.loadIfPresent(from: url))
+            XCTAssertThrowsError(try JournalDisk.save(AlarmSnapshot(), replacing: nil, to: url))
+            XCTAssertThrowsError(try JournalDisk.save(AlarmSnapshot(), to: url))
+            XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: url.path), target.path)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
+        }
+    }
+    func testParentRegularFileIsNotMissingArchive() throws {
+        try withArchive { url in
+            let bytes = Data("parent".utf8)
+            try bytes.write(to: url)
+            let child = url.appendingPathComponent("alarms.json")
+            XCTAssertThrowsError(try JournalDisk.loadIfPresent(from: child))
+            XCTAssertThrowsError(try JournalDisk.save(AlarmSnapshot(), replacing: nil, to: child))
+            XCTAssertEqual(try Data(contentsOf: url), bytes)
+        }
+    }
+    func testOversizedArchiveIsNotMissingOrOverwritten() throws {
+        try withArchive { url in
+            let bytes = Data(repeating: 65, count: JournalDisk.maxBytes + 1)
+            try bytes.write(to: url)
+            XCTAssertThrowsError(try JournalDisk.loadIfPresent(from: url))
+            XCTAssertThrowsError(try JournalDisk.save(AlarmSnapshot(), replacing: nil, to: url))
+            XCTAssertThrowsError(try JournalDisk.save(AlarmSnapshot(), to: url))
+            XCTAssertEqual(try Data(contentsOf: url), bytes)
+        }
+    }
+    func testEmptyArchiveIsNotMissingOrOverwritten() throws {
+        try withArchive { url in
+            try Data().write(to: url)
+            XCTAssertThrowsError(try JournalDisk.loadIfPresent(from: url))
+            XCTAssertThrowsError(try JournalDisk.save(AlarmSnapshot(), replacing: nil, to: url))
+            XCTAssertEqual(try Data(contentsOf: url), Data())
+        }
+    }
     func testMissingFileIsRecognized() throws {
         try withArchive { url in
             XCTAssertNil(try JournalDisk.loadIfPresent(from: url))
