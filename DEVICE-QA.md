@@ -178,3 +178,7 @@
 ## 0.25.5 — audit 2.0
 - Reject oversized/multiline raw commands before normalization; explicit one-shot refinement must override daily/weekly recurrence. Confirm unchanged command and defaults after permission and before dispatch, recheck first signal immediately before journal write.
 - Clamp sleep duration before integer conversion. Reject non-finite wake times. Keep encrypted JSON envelope bounded without redundant slash escaping. No layout or approved colors changed. Native device QA remains mandatory.
+
+## G Security & Recovery 2.0 — extended backup (pending physical QA)
+- Export/import the old v1 JSON and encrypted backups unchanged; ordinary exports still use v1. Larger valid settled archives use explicitly marked compact v2 payloads inside the same authenticated AES-256-GCM envelope. An older app is not expected to open new v2 files. No record truncation. Verify long Unicode labels and more than 250 records.
+- Read imported file to EOF with bounded chunks, reject oversize, malformed and interrupted reads. Check Files providers on iPhone. Restore with fresh IDs, disabled, never overwrite existing records. Reject a merged archive exceeding 8 MiB before persistence; users must retain the backup and free capacity first. No archive-format or scheduling changes. Real memory/latency and Files picker QA remain required.

@@ -33,7 +33,7 @@ struct GBackupDocument: FileDocument {
     let bytes: Data
     init(bytes: Data) { self.bytes = bytes }
     init(configuration: ReadConfiguration) throws {
-        guard let data = configuration.file.regularFileContents, data.count <= GProtectedBackup.maxBytes else { throw GAlarmBackup.Failure.tooLarge }
+        guard let data = configuration.file.regularFileContents, data.count <= GProtectedBackup.maxFileBytes else { throw GAlarmBackup.Failure.tooLarge }
         bytes = data
     }
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: bytes) }
@@ -179,8 +179,7 @@ struct GSettingsView: View {
                         defer { if access { url.stopAccessingSecurityScopedResource() } }
                         let handle = try FileHandle(forReadingFrom: url)
                         defer { try? handle.close() }
-                        let data = try handle.read(upToCount: GProtectedBackup.maxBytes + 1) ?? Data()
-                        guard data.count <= GProtectedBackup.maxBytes else { throw GAlarmBackup.Failure.tooLarge }
+                        let data = try GBackupReader.read(from: handle)
                         if let profile = try? GProfile.decode(data) { pendingProfile = profile; profileBaseline = GPreferences.profile }
                         else if (try? GProtectedBackup.decode(data)) != nil { encryptedImport = data }
                         else { pending = try GAlarmBackup.decode(data) }

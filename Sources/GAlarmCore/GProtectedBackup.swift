@@ -2,7 +2,9 @@ import Foundation
 
 /// Portable, versioned AES-GCM envelope. Ciphertext is authenticated by the platform crypto adapter.
 public struct GProtectedBackup: Codable, Equatable, Sendable {
-    public static let maxBytes = 1_500_000
+    public static let maxBytes = 1_500_000 // historical v1 file ceiling
+    // Base64 of the maximum plaintext plus the AES-GCM nonce and tag, with bounded JSON overhead.
+    public static let maxFileBytes = 4 * ((GAlarmBackup.maxFileBytes + 28 + 2) / 3) + 1024
     public let version: Int
     public let algorithm: String
     public let sealed: Data
@@ -20,7 +22,7 @@ public struct GProtectedBackup: Codable, Equatable, Sendable {
         }
     }
     public func validate() throws {
-        guard version == 1, algorithm == "AES-256-GCM", (29...GAlarmBackup.maxBytes+28).contains(sealed.count) else { throw Failure.invalid }
+        guard version == 1, algorithm == "AES-256-GCM", (29...GAlarmBackup.maxFileBytes+28).contains(sealed.count) else { throw Failure.invalid }
     }
     public static func keyBytes(_ text: String) throws -> Data {
         guard text.utf8.count <= 128,
@@ -31,11 +33,11 @@ public struct GProtectedBackup: Codable, Equatable, Sendable {
         try validate()
         let encoder = JSONEncoder(); encoder.outputFormatting = [.withoutEscapingSlashes]
         let bytes = try encoder.encode(self)
-        guard bytes.count <= Self.maxBytes else { throw Failure.invalid }
+        guard bytes.count <= Self.maxFileBytes else { throw Failure.invalid }
         return bytes
     }
     public static func decode(_ bytes: Data) throws -> Self {
-        guard bytes.count <= maxBytes else { throw Failure.invalid }
+        guard bytes.count <= maxFileBytes else { throw Failure.invalid }
         let value = try JSONDecoder().decode(Self.self, from: bytes)
         try value.validate(); return value
     }

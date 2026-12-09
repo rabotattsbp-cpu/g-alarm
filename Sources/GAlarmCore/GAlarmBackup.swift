@@ -4,12 +4,32 @@ import Foundation
 public struct GAlarmBackup: Codable, Equatable, Sendable {
     public static let maxBytes = 1_048_576
     public static let maxRecords = 250
+    // Legacy limits remain part of the v1 contract; v2 is explicitly marked.
+    public static let maxFileBytes = JournalDisk.maxBytes + 1024
     public let version: Int
+    public let kind: String?
     public let records: [AlarmRecord]
     public init(records: [AlarmRecord]) throws {
-        version = 1; self.records = records
+        version = 1; kind = nil; self.records = records
         try validate()
     }
+    private init(fullRecords: [AlarmRecord]) throws {
+        version = 2; kind = "GAlarmFullBackup"; records = fullRecords
+        try validate()
+    }
+
+    /// Keep v1 for ordinary exports. Never truncate a valid larger archive.
+    public static func forExport(_ snapshot: AlarmSnapshot) throws -> Self {
+        guard snapshot.pending == nil else { throw JournalError.invalidChange }
+        try snapshot.validate()
+        if let legacy = try? Self(records: snapshot.records), (try? legacy.encode()) != nil {
+            return legacy
+        }
+        let full = try Self(fullRecords: snapshot.records)
+        _ = try full.encode()
+        return full
+    }
+
     public enum Failure: LocalizedError {
         case invalid, tooLarge
         public var errorDescription: String? {
@@ -20,21 +40,32 @@ public struct GAlarmBackup: Codable, Equatable, Sendable {
         }
     }
     public func validate() throws {
-        guard version == 1, records.count <= Self.maxRecords,
-              records.allSatisfy({ $0.valid && $0.label.utf8.count <= 512 }) else { throw Failure.invalid }
-        try AlarmSnapshot(records: records).validate()
+        switch version {
+        case 1:
+            guard kind == nil, records.count <= Self.maxRecords,
+                  records.allSatisfy({ $0.valid && $0.label.utf8.count <= 512 }) else { throw Failure.invalid }
+        case 2:
+            guard kind == "GAlarmFullBackup" else { throw Failure.invalid }
+        default: throw Failure.invalid
+        }
+        let snapshot = AlarmSnapshot(records: records)
+        try snapshot.validate()
+        if version == 2 {
+            guard try JSONEncoder().encode(snapshot).count <= JournalDisk.maxBytes else { throw Failure.tooLarge }
+        }
     }
     public func encode() throws -> Data {
         try validate()
         let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
+        encoder.outputFormatting = version == 1 ? [.sortedKeys, .prettyPrinted] : [.sortedKeys]
         let bytes = try encoder.encode(self)
-        guard bytes.count <= Self.maxBytes else { throw Failure.tooLarge }
+        guard bytes.count <= (version == 1 ? Self.maxBytes : Self.maxFileBytes) else { throw Failure.tooLarge }
         return bytes
     }
     public static func decode(_ bytes: Data) throws -> Self {
-        guard bytes.count <= maxBytes else { throw Failure.tooLarge }
+        guard bytes.count <= maxFileBytes else { throw Failure.tooLarge }
         let backup = try JSONDecoder().decode(Self.self, from: bytes)
+        if backup.version == 1 && bytes.count > maxBytes { throw Failure.tooLarge }
         try backup.validate()
         return backup
     }
@@ -53,7 +84,9 @@ public struct GAlarmBackup: Codable, Equatable, Sendable {
             next.id = id; next.creationID = record.creationKey; next.enabled = false
             result.append(next)
         }
-        try AlarmSnapshot(records: current.records + result).validate()
+        let merged = AlarmSnapshot(records: current.records + result)
+        try merged.validate()
+        guard try JSONEncoder().encode(merged).count <= JournalDisk.maxBytes else { throw Failure.tooLarge }
         return result
     }
 }

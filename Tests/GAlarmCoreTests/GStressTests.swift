@@ -85,6 +85,26 @@ final class GStressTests: XCTestCase {
         XCTAssertFalse(gate.needsRefresh)
         print("G STRESS repeated saves: 1000; coalesced notifications: 20000")
     }
+    func testBackupChunkBoundariesAndRepeatedImport() throws {
+        let original = (0..<300).map { _ in AlarmRecord(label: String(repeating: "я", count: 300), enabled: true) }
+        let backup = try GAlarmBackup.forExport(AlarmSnapshot(records: original))
+        let bytes = try backup.encode()
+        for chunkSize in [1, 7, 63, 1024, 65536] {
+            var offset = 0
+            let read = try GBackupReader.read(maxBytes: bytes.count) { count in
+                guard offset < bytes.count else { return nil }
+                let end = min(bytes.count, offset + min(count, chunkSize))
+                defer { offset = end }
+                return bytes.subdata(in: offset..<end)
+            }
+            XCTAssertEqual(read, bytes)
+            let restored = try GAlarmBackup.decode(read).additions(to: AlarmSnapshot())
+            XCTAssertEqual(restored.count, original.count)
+            XCTAssertTrue(restored.allSatisfy { !$0.enabled })
+            XCTAssertEqual(try backup.additions(to: AlarmSnapshot(records: restored)), [])
+        }
+        print("G STRESS backup: 300 records, 5 read boundaries, repeated import remains idempotent")
+    }
     func testIdentityCollisionsRejectedBeforeMutation() throws {
         let a=AlarmRecord(id:uuid(1),creationID:uuid(2))
         let b=AlarmRecord(id:uuid(2),creationID:uuid(3))

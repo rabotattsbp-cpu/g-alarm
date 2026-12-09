@@ -20,7 +20,24 @@ final class GProtectedBackupTests: XCTestCase {
             XCTAssertThrowsError(try GProtectedBackup.decode(bytes))
         }
     }
+    func testExtendedEnvelopeCapacityAndOversize() throws {
+        let value = try GProtectedBackup(sealed: Data(repeating: 255, count: GAlarmBackup.maxFileBytes + 28))
+        let bytes = try value.encode()
+        XCTAssertLessThanOrEqual(bytes.count, GProtectedBackup.maxFileBytes)
+        XCTAssertEqual(try GProtectedBackup.decode(bytes), value)
+        XCTAssertThrowsError(try GProtectedBackup(sealed: Data(repeating: 0, count: GAlarmBackup.maxFileBytes + 29)))
+        XCTAssertThrowsError(try GProtectedBackup.decode(Data(repeating: 0, count: GProtectedBackup.maxFileBytes + 1)))
+    }
     #if canImport(CryptoKit)
+    func testExtendedEncryptedRoundTrip() throws {
+        let records = [AlarmRecord(label: String(repeating: "я", count: 600_000), enabled: true)]
+        let backup = try GAlarmBackup.forExport(AlarmSnapshot(records: records))
+        let key = GBackupCrypto.newKey()
+        let bytes = try GBackupCrypto.seal(backup, keyText: key)
+        XCTAssertGreaterThan(bytes.count, GProtectedBackup.maxBytes)
+        XCTAssertEqual(try GBackupCrypto.open(bytes, keyText: key), backup)
+        XCTAssertThrowsError(try GBackupCrypto.open(bytes, keyText: GBackupCrypto.newKey()))
+    }
     func testAuthenticatedEncryptionRoundTripAndTamper() throws {
         let backup = try GAlarmBackup(records:[AlarmRecord(label:"Private title",enabled:true)])
         let key = GBackupCrypto.newKey()

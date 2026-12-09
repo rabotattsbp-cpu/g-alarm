@@ -140,7 +140,7 @@ import UIKit
     func exportBackup() throws -> Data {
         guard !busy, !responseBusy, snapshot.pending == nil else { throw JournalError.invalidChange }
         try verifyArchive()
-        return try GAlarmBackup(records: snapshot.records).encode()
+        return try GAlarmBackup.forExport(snapshot).encode()
     }
     func importBackup(_ backup: GAlarmBackup) throws -> Int {
         guard !responseBusy, ringing == nil, beginMutation() else { throw JournalError.invalidChange }
