@@ -69,6 +69,29 @@ jobs:
             esac
             return "$rc"
           }
+          # Isolated fixtures, never committed to the source repository.
+          mkdir -p "$tmp/fixture/App"
+          chmod 755 "$tmp/fixture" "$tmp/fixture/App"
+          printf '%s\n' 'else if let legacy = UserDefaults.standard.data(forKey: "g.alarm.records.v1") {' > "$tmp/fixture/App/AlarmStore.swift"
+          probe() {
+            local rc=0
+            docker run --rm --network none --read-only --tmpfs /tmp \
+              -v "$tmp/fixture:/repo:ro" -v "$tmp:/audit:ro" \
+              "$image" dir --config=/audit/config.toml --gitleaks-ignore-path=/audit \
+              --redact=100 --exit-code=42 --no-banner /repo >"$tmp/probe.log" 2>&1 || rc=$?
+            test "$rc" -eq "$1"
+          }
+          probe 0
+          # Random synthetic value, never a real credential.
+          fake="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
+          printf 'let api_key = "%s"\n' "$fake" >> "$tmp/fixture/App/AlarmStore.swift"
+          probe 42
+          printf 'let api_key = "%s"\n' "$fake" > "$tmp/fixture/other.swift"
+          printf '%s\n' 'else if let legacy = UserDefaults.standard.data(forKey: "g.alarm.records.v1") {' > "$tmp/fixture/App/AlarmStore.swift"
+          probe 42
+          rm "$tmp/fixture/other.swift"
+          probe 0
+          echo "Scanner integration controls: PASS"
           history=0
           snapshot=0
           scan history git --log-opts="--all --full-history" || history=$?
