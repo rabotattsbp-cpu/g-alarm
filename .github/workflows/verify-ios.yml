@@ -9,8 +9,31 @@ concurrency:
   group: galarm-ios-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  core-check:
+  classify:
     if: github.ref == 'refs/heads/native-0.9' && vars.G_NATIVE_FREE_CI == 'enabled'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      risk: ${{ steps.scope.outputs.risk }}
+      native: ${{ steps.scope.outputs.native }}
+      web: ${{ steps.scope.outputs.web }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Independent scope-policy regression tests
+        run: python3 scripts/classify-ci.py --self-test
+      - name: Classify full push and run minor checks
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: python3 scripts/classify-ci.py
+  core-check:
+    needs: classify
+    if: needs.classify.outputs.native == 'true'
     runs-on: ubuntu-24.04
     container:
       image: swift:6.2.1
@@ -19,7 +42,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - name: First core test pass
@@ -28,9 +51,16 @@ jobs:
           swift --version
           swift test
       - name: Second core test pass
-        run: |
-          set -euo pipefail
-          swift test
+        run: swift test
+      - name: Third full core pass for critical changes
+        if: needs.classify.outputs.risk == 'critical'
+        run: swift test
+      - name: Independent regression audit
+        if: needs.classify.outputs.risk == 'large' || needs.classify.outputs.risk == 'critical'
+        run: swift test --filter AuditRegressionTests
+      - name: Stress audit for critical changes
+        if: needs.classify.outputs.risk == 'critical'
+        run: swift test --filter GStressTests
       - name: Swift parsing, icons, release gate and shell validation
         run: |
           set -euo pipefail
@@ -38,13 +68,32 @@ jobs:
           swift scripts/audit-icons.swift
           swift scripts/check-build-config.swift
           bash -n scripts/verify-ios.sh
+  preview-check:
+    needs: classify
+    if: needs.classify.outputs.web == 'true'
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.55.0-noble
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: npm install --no-save --no-audit --no-fund playwright@1.55.0
+      - name: Browser audit first pass
+        run: node preview/test.mjs
+      - name: Browser audit second pass
+        run: node preview/test.mjs
+      - name: Browser audit third critical pass
+        if: needs.classify.outputs.risk == 'critical'
+        run: node preview/test.mjs
   verify:
-    needs: core-check
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/native-0.9' && vars.G_NATIVE_FREE_CI == 'enabled' && vars.G_NATIVE_IOS_FREE_CI == 'enabled'
+    needs: [classify, core-check]
+    if: needs.classify.outputs.native == 'true' && needs.core-check.result == 'success'
     runs-on: macos-26
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - name: Install XcodeGen
@@ -54,6 +103,9 @@ jobs:
           set -euo pipefail
           command -v xcodegen >/dev/null || brew install xcodegen
       - name: First macOS core test pass
+        run: swift test
+      - name: Additional macOS core pass for critical changes
+        if: needs.classify.outputs.risk == 'critical'
         run: swift test
       - name: Second macOS core test pass and unsigned iOS build
         run: bash scripts/verify-ios.sh
