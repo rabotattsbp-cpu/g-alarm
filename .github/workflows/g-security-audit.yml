@@ -46,6 +46,12 @@ jobs:
           paths = ['^Tests/GAlarmCoreTests/GWeatherTransportTests\.swift$']
           regexTarget = "line"
           regexes = ['^\s*for text in \["http://api\.open-meteo\.com/v1/forecast","https://api\.open-meteo\.com\.evil\.example/v1/forecast","https://api\.open-meteo\.com:443/v1/forecast","https://user@api\.open-meteo\.com/v1/forecast","https://api\.open-meteo\.com/v1/other","https://api\.open-meteo\.com/v1/forecast#x"\] \{\s*$']
+          [[rules.allowlists]]
+          description = "Exact nonsecret shell fixture that writes legacy storage identifier"
+          condition = "AND"
+          paths = ['^(?:/repo/)?\.github/workflows/g-security-audit\.yml$']
+          regexTarget = "line"
+          regexes = ["^\\s*printf '%s\\\\n' 'else if let legacy = UserDefaults\\.standard\\.data\\(forKey: \"g\\.alarm\\.records\\.v1\"\\) \\{' > \"\\$tmp/fixture/App/AlarmStore\\.swift\"\\s*$"]
           TOML
           touch "$tmp/.gitleaksignore"
           mkdir "$tmp/reports"
