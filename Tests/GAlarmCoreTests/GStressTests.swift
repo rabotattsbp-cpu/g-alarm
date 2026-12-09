@@ -176,4 +176,58 @@ final class GStressTests: XCTestCase {
         }
         print("G STRESS direct-write rejection against corrupt archive: 32 attempts")
     }
+
+    func testEveryTruncatedBackupRejectedWithoutImport() throws {
+        let original = AlarmRecord(label: "Synthetic fixture", enabled: true)
+        let backup = try GAlarmBackup(records: [original])
+        let compact = try JSONEncoder().encode(backup)
+        for end in 0..<compact.count {
+            XCTAssertThrowsError(try GAlarmBackup.decode(Data(compact.prefix(end))), "truncated at \(end)")
+        }
+        XCTAssertEqual(try GAlarmBackup.decode(compact), backup)
+        print("G STRESS backup truncations: \(compact.count)")
+    }
+
+    #if canImport(CryptoKit)
+    func testEveryCiphertextByteTamperRejected() throws {
+        let backup = try GAlarmBackup(records: [AlarmRecord(label: "Synthetic fixture")])
+        let key = GBackupCrypto.newKey()
+        let sealed = try GProtectedBackup.decode(GBackupCrypto.seal(backup, keyText: key)).sealed
+        for offset in sealed.indices {
+            var damaged = sealed
+            damaged[offset] ^= 1
+            let bytes = try GProtectedBackup(sealed: damaged).encode()
+            XCTAssertThrowsError(try GBackupCrypto.open(bytes, keyText: key))
+        }
+        print("G STRESS authenticated envelope tamper cases: \(sealed.count)")
+    }
+    #endif
+
+    func testCombinedGuardianPerformanceAndBackupRecovery() throws {
+        let originals = (0..<300).map { _ in AlarmRecord(label: "Synthetic fixture", enabled: true) }
+        let backup = try GAlarmBackup.forExport(AlarmSnapshot(records: originals))
+        let restored = try GAlarmBackup.decode(backup.encode()).additions(to: AlarmSnapshot())
+        let snapshot = AlarmSnapshot(records: restored)
+        try snapshot.validate()
+        let unknown = UUID()
+        var history = GGuardian.History()
+        var budget = GPerformance.RequestBudget()
+        for i in 0..<512 {
+            let busy = i.isMultiple(of: 2), ringing = i.isMultiple(of: 3)
+            let permitted = GPerformance.allowsOptionalRequest(foreground: true, busy: busy, criticalActivity: ringing, archiveBlocked: false)
+            let accepted = budget.begin(at: Double(i), automaticInterval: 300, manual: true, allowed: permitted)
+            if busy || ringing { XCTAssertFalse(accepted) }
+            let ids: Set<UUID> = [unknown]
+            let report = AlarmDiagnostics.inspect(snapshot: snapshot, archiveOK: true, busy: busy, authorized: true, first: ids, second: ids, activitiesEnabled: true)
+            XCTAssertFalse(report.consistent)
+            history.record(report.state)
+            let outcome = try JournalRecovery.run(snapshot: snapshot, requireAuthorization: {}, readActiveIDs: { ids }, cancel: { _ in XCTFail("Unknown alarm must not be cancelled") })
+            XCTAssertEqual(outcome.snapshot, snapshot)
+            XCTAssertEqual(outcome.unknownIDs, ids)
+            XCTAssertLessThanOrEqual(history.issues.count, GGuardian.History.capacity)
+        }
+        XCTAssertTrue(restored.allSatisfy { !$0.enabled })
+        XCTAssertEqual(try backup.additions(to: snapshot), [])
+        print("G STRESS integrated policy and restore observations: 512")
+    }
 }
