@@ -34,3 +34,10 @@ Linux checks run twice. The native source archive includes codemagic.yaml. The n
 
 ## Candidate evidence
 The private native-source artifact includes SHA-256 and SOURCE-REVISION.txt alongside the source ZIP. Keep the revision file with the extracted sources for provenance. The macOS build writes build-evidence.txt with actual bundle versions, SDK and revision, explicitly unsigned and device_qa=false. The shared GAlarmRoute source is compiled into both the app and widget. macOS 14+ is required for the Swift package's CryptoKit test environment. A blocked incoming command is discarded rather than replacing an active sheet; invoke it again when the screen is free.
+
+## GitHub Actions — guarded private native CI
+- Use the existing Verify iOS (unsigned) workflow on branch native-0.9. The original Linux core checks run twice in the pinned Swift 6.2.1 container. No publication or signing occurs. The workflow never runs its native jobs on main.
+- Before enabling any hosted job, verify available included usage and set a GitHub Actions budget with Stop usage when budget limit is reached enabled and no paid overage. This is an account-level requirement; repository variables are opt-in switches, not spending caps. Do not enable them unless the account is protected against paid usage.
+- Set repository Actions variable G_NATIVE_FREE_CI=enabled only after that verification. Select native-0.9 in Actions > Verify iOS (unsigned) > Run workflow; subsequent native branch pushes run the two Linux passes.
+- Optional macOS build: additionally set G_NATIVE_IOS_FREE_CI=enabled only when the included quota is sufficient for macOS and artifact storage. It runs only on explicit manual dispatch after both Linux passes succeed. macOS runs core tests twice, the existing SDK build and bundle validation, and retains private unsigned build evidence for one day. Remove the opt-in variable after the run. No paid runners or subscriptions are configured here. The unsigned archive cannot be installed without signing.
+- If either opt-in is absent, the corresponding hosted job is skipped; skipped jobs are not passed tests. Keep release gate closed until real evidence exists.

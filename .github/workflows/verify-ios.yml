@@ -1,18 +1,70 @@
 name: Verify iOS (unsigned)
 on:
+  push:
+    branches: [native-0.9]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: galarm-ios-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
-  verify:
-    runs-on: macos-26
-    timeout-minutes: 20
+  core-check:
+    if: github.ref == 'refs/heads/native-0.9' && vars.G_NATIVE_FREE_CI == 'enabled'
+    runs-on: ubuntu-24.04
+    container:
+      image: swift:6.2.1
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: First core test pass
+        run: |
+          set -euo pipefail
+          swift --version
+          swift test
+      - name: Second core test pass
+        run: |
+          set -euo pipefail
+          swift test
+      - name: Swift parsing, icons, release gate and shell validation
+        run: |
+          set -euo pipefail
+          swiftc -frontend -parse App/*.swift Shared/*.swift LiveActivity/*.swift
+          swift scripts/audit-icons.swift
+          swift scripts/check-build-config.swift
+          bash -n scripts/verify-ios.sh
+  verify:
+    needs: core-check
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/native-0.9' && vars.G_NATIVE_FREE_CI == 'enabled' && vars.G_NATIVE_IOS_FREE_CI == 'enabled'
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Install XcodeGen
-        run: brew install xcodegen
-      - name: Test and compile without signing
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          set -euo pipefail
+          command -v xcodegen >/dev/null || brew install xcodegen
+      - name: First macOS core test pass
+        run: swift test
+      - name: Second macOS core test pass and unsigned iOS build
         run: bash scripts/verify-ios.sh
+      - name: Save build evidence privately
+        uses: actions/upload-artifact@v4
+        with:
+          name: GAlarm-unsigned-${{ github.sha }}
+          path: |
+            build/native/run.*/GAlarm-unsigned-app.zip
+            build/native/run.*/GAlarm-unsigned-app.zip.sha256
+            build/native/run.*/build-evidence.txt
+            build/native/run.*/build.log
+          if-no-files-found: error
+          retention-days: 1
