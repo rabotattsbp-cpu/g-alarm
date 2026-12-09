@@ -2,7 +2,7 @@ import Foundation
 
 /// A read-only observation. No scheduling, cancellation, archive writes or permissions.
 public struct AlarmDiagnostics: Equatable, Sendable {
-    public enum State: String, Sendable { case verified, busy, archiveUnavailable, permissionMissing, systemUnavailable, unstable, pendingChange, mismatch }
+    public typealias State = GGuardian.State
     public let state: State
     public let checkedAt: Date
     public let saved: Int
@@ -27,12 +27,9 @@ public struct AlarmDiagnostics: Equatable, Sendable {
                  disabledButScheduled: ids.map { $0.intersection(known.subtracting(expected)).count },
                  countdownUnavailable: countdown, observedRecords: snapshot.records)
         }
-        guard !busy else { return report(.busy) }
-        guard archiveOK, (try? snapshot.validate()) != nil else { return report(.archiveUnavailable) }
-        guard authorized else { return report(.permissionMissing) }
-        guard let first, let second else { return report(.systemUnavailable) }
-        guard first == second else { return report(.unstable) }
-        guard snapshot.pending == nil else { return report(.pendingChange) }
-        return report(first == expected ? .verified : .mismatch, first)
+        let state = GGuardian.assess(busy: busy, archiveOK: !busy && archiveOK && (try? snapshot.validate()) != nil,
+                                    authorized: authorized, observationsAvailable: first != nil && second != nil,
+                                    stable: first == second, pending: snapshot.pending != nil, matches: first == expected)
+        return report(state, state == .verified || state == .mismatch ? first : nil)
     }
 }

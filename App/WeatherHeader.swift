@@ -16,6 +16,7 @@ private final class GWeatherNoRedirect: NSObject, URLSessionTaskDelegate, @unche
     @Published private(set) var loading = false
     @Published private(set) var error: String?
     private var lastAttempt: Date?
+    private var retryBudget = GPerformance.RetryBudget()
     private var generation = UUID()
     private var geocoder: CLGeocoder?
     private var session: URLSession?
@@ -36,7 +37,7 @@ private final class GWeatherNoRedirect: NSObject, URLSessionTaskDelegate, @unche
             // Round coordinates to a coarse grid; users must enter only city names.
             let next = WeatherPlace(name: "\(city), \(country)", latitude: (location.coordinate.latitude * 100).rounded() / 100, longitude: (location.coordinate.longitude * 100).rounded() / 100)
             guard next.valid else { throw PersonalWeatherError.invalidCoordinates }
-            place = next; report = nil; lastAttempt = nil
+            place = next; report = nil; lastAttempt = nil; retryBudget.reset()
             UserDefaults.standard.set(try JSONEncoder().encode(next), forKey: key)
             try await fetch(next, token: token)
         } catch is CancellationError {} catch { if generation == token { self.error = "Погода недоступна. Будильники работают независимо." } }
@@ -45,10 +46,16 @@ private final class GWeatherNoRedirect: NSObject, URLSessionTaskDelegate, @unche
         guard !loading, UIApplication.shared.applicationState == .active, let place else { return }
         let now = Date()
         guard GRefreshPolicy.shouldRefresh(now: now, previous: lastAttempt, lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, manual: force) else { return }
+        guard force || retryBudget.allowsAutomaticRetry(at: ProcessInfo.processInfo.systemUptime) else { return }
         if !force, let report, report.isFresh(at: now), now.timeIntervalSince(report.current.observed) < 900, report.forecast == nil || report.forecast(at: now) != nil { return }
         let token = UUID(); generation = token
         loading = true; defer { if generation == token { loading = false } }; error = nil
-        do { try await fetch(place, token: token) } catch is CancellationError {} catch { if generation == token { self.error = "Погода недоступна. Будильники работают независимо." } }
+        do { try await fetch(place, token: token) } catch is CancellationError {} catch {
+            if generation == token {
+                retryBudget.recordFailure(at: ProcessInfo.processInfo.systemUptime)
+                self.error = "Погода недоступна. Будильники работают независимо."
+            }
+        }
     }
     private func ensureActive(_ token: UUID) throws {
         try Task.checkCancellation()
@@ -81,10 +88,11 @@ private final class GWeatherNoRedirect: NSObject, URLSessionTaskDelegate, @unche
         }
         try ensureActive(token)
         report = try WeatherReport.decode(data, place: place, now: Date())
+        retryBudget.reset()
     }
     func forget() {
         suspend()
-        place = nil; report = nil; lastAttempt = nil; error = nil
+        place = nil; report = nil; lastAttempt = nil; error = nil; retryBudget.reset()
         UserDefaults.standard.removeObject(forKey: key)
     }
 }

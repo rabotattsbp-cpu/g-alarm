@@ -58,7 +58,10 @@ struct GDiagnosticsView: View {
                 .onChange(of: phase) { _, value in if value == .active { check() } }
         }
     }
-    private func check() { report = store.diagnose(); missingIcons = GIconCatalog.names.filter { UIImage(systemName: $0) == nil } }
+    private func check() {
+        report = store.diagnose()
+        if missingIcons == nil { missingIcons = GIconCatalog.names.filter { UIImage(systemName: $0) == nil } }
+    }
     private func title(_ state: AlarmDiagnostics.State) -> String {
         switch state {
         case .verified: "Список сигналов совпадает"

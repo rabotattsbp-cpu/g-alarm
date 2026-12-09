@@ -126,12 +126,14 @@ import UIKit
         // Observations are intentionally read-only; never reconcile from diagnostics.
         let now = Date()
         let locked = busy || responseBusy
-        let valid = !archiveBlocked && (try? JournalDisk.verify(expected: persistedSnapshot, at: url)) != nil
+        var valid = !locked && !archiveBlocked && (try? JournalDisk.verify(expected: persistedSnapshot, at: url)) != nil
         let permitted = service.authorized
         var first: Set<UUID>?, second: Set<UUID>?
         if !locked && valid && permitted {
             first = try? service.activeIDs()
             second = try? service.activeIDs()
+            // Do not report a green snapshot if the disk changed during observations.
+            valid = (try? JournalDisk.verify(expected: persistedSnapshot, at: url)) != nil
         }
         return AlarmDiagnostics.inspect(snapshot: snapshot, archiveOK: valid, busy: locked, authorized: permitted && service.authorized, first: first, second: second, activitiesEnabled: ActivityAuthorizationInfo().areActivitiesEnabled, now: now)
     }

@@ -89,8 +89,10 @@ struct HomeView: View {
                 })
             }
             .alert("G Alarm", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) { Button("OK") { store.error = nil } } message: { Text(store.error ?? "") }
-            .task(id: WeatherRefreshKey(active: phase == .active, place: weather.place)) {
-                guard phase == .active, weather.place != nil else { if phase != .active { weather.suspend() }; return }
+            .task(id: WeatherRefreshKey(active: GPerformance.allowsOptionalWork(foreground: phase == .active, busy: store.busy || store.responseBusy, criticalActivity: store.ringing != nil), place: weather.place)) {
+                guard GPerformance.allowsOptionalWork(foreground: phase == .active, busy: store.busy || store.responseBusy, criticalActivity: store.ringing != nil), weather.place != nil else {
+                    weather.suspend(); return
+                }
                 while !Task.isCancelled {
                     await weather.refresh()
                     guard let interval = GRefreshPolicy.weatherInterval(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled, hasCity: weather.place != nil) else { return }
