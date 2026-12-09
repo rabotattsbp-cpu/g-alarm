@@ -9,6 +9,34 @@ final class ArchiveIntegrityTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try body(folder.appendingPathComponent("alarms.json"))
     }
+    func testMissingFileCodesAcrossFoundationPlatforms() {
+        let missing = NSError(domain: NSPOSIXErrorDomain, code: Int(POSIXErrorCode.ENOENT.rawValue))
+        for code in [CocoaError.Code.fileNoSuchFile, .fileReadNoSuchFile] {
+            XCTAssertTrue(JournalDisk.isMissingFile(NSError(domain: NSCocoaErrorDomain, code: code.rawValue)))
+            XCTAssertTrue(JournalDisk.isMissingFile(NSError(domain: NSCocoaErrorDomain, code: code.rawValue,
+                                                            userInfo: [NSUnderlyingErrorKey: missing])))
+        }
+    }
+    func testNonMissingErrorsNeverPermitArchiveInitialization() {
+        for code in [POSIXErrorCode.EACCES, .ENOTDIR, .EIO] {
+            let cause = NSError(domain: NSPOSIXErrorDomain, code: Int(code.rawValue))
+            for cocoa in [CocoaError.Code.fileNoSuchFile, .fileReadNoSuchFile] {
+                XCTAssertFalse(JournalDisk.isMissingFile(NSError(domain: NSCocoaErrorDomain, code: cocoa.rawValue,
+                                                                userInfo: [NSUnderlyingErrorKey: cause])))
+            }
+        }
+        XCTAssertFalse(JournalDisk.isMissingFile(NSError(domain: NSCocoaErrorDomain,
+                                                        code: CocoaError.Code.fileReadNoPermission.rawValue)))
+        XCTAssertFalse(JournalDisk.isMissingFile(NSError(domain: "unrelated", code: CocoaError.Code.fileNoSuchFile.rawValue)))
+    }
+    func testExistingArchiveMissingReturnsExactArchiveChangedError() throws {
+        try withArchive { url in
+            XCTAssertThrowsError(try JournalDisk.loadIfPresent(from: url, requiringExisting: true)) {
+                XCTAssertEqual($0 as? JournalError, .archiveChanged)
+            }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        }
+    }
     func testMissingFileIsRecognized() throws {
         try withArchive { url in
             XCTAssertNil(try JournalDisk.loadIfPresent(from: url))

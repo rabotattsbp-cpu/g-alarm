@@ -124,9 +124,24 @@ public enum JournalDisk {
     }
     /// Only a genuine missing file permits initialization or legacy migration.
     /// Permission, decoding and I/O errors must not be interpreted as an empty archive.
+    // FileHandle on Darwin may report Cocoa code 4, while Linux reports code 260.
+    // Only missing-file codes, with ENOENT when a cause is supplied, permit initialization.
+    // A conflicting underlying error (permission, not-a-directory, I/O) fails closed.
+    static func isMissingFile(_ error: Error) -> Bool {
+        let ns = error as NSError
+        guard ns.domain == NSCocoaErrorDomain,
+              ns.code == CocoaError.Code.fileReadNoSuchFile.rawValue ||
+              ns.code == CocoaError.Code.fileNoSuchFile.rawValue else { return false }
+        guard let cause = ns.userInfo[NSUnderlyingErrorKey] else { return true }
+        guard let underlying = cause as? NSError else { return false }
+        return underlying.domain == NSPOSIXErrorDomain &&
+               underlying.code == Int(POSIXErrorCode.ENOENT.rawValue)
+    }
+
     public static func loadIfPresent(from url: URL, requiringExisting: Bool = false) throws -> AlarmSnapshot? {
         do { return try load(from: url) }
-        catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+        catch {
+            guard isMissingFile(error) else { throw error }
             if requiringExisting { throw JournalError.archiveChanged }
             return nil
         }
