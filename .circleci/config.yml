@@ -1,0 +1,32 @@
+version: 2.1
+jobs:
+  preview-check:
+    docker:
+      - image: mcr.microsoft.com/playwright:v1.55.0-noble
+    resource_class: medium
+    steps:
+      - checkout
+      - run:
+          name: Install pinned Playwright
+          command: npm install --no-save --no-audit --no-fund playwright@1.55.0
+      - run:
+          name: Browser audit - first pass
+          command: |
+            node preview/test.mjs
+            mv audit-shots audit-shots-first
+      - store_artifacts:
+          path: audit-shots-first
+          destination: first-pass
+      - run:
+          name: Browser audit - second pass
+          command: node preview/test.mjs
+      - store_artifacts:
+          path: audit-shots
+          destination: second-pass
+workflows:
+  web-audit:
+    jobs:
+      - preview-check:
+          filters:
+            branches:
+              only: main

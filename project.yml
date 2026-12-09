@@ -1,0 +1,56 @@
+name: GAlarm
+options:
+  deploymentTarget:
+    iOS: '26.0'
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+targets:
+  GAlarm:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - Shared
+      - Sources/GAlarmCore
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleURLTypes:
+          - CFBundleURLName: com.galarm.prototype
+            CFBundleURLSchemes: [galarm]
+        NSAlarmKitUsageDescription: G Alarm использует системные будильники, чтобы разбудить вас в выбранное время.
+        NSCalendarsFullAccessUsageDescription: G Alarm читает события календаря для сводки дня только по вашему запросу.
+        NSSupportsLiveActivities: true
+        UILaunchScreen: {}
+    dependencies:
+      - target: GAlarmLiveActivity
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.galarm.prototype
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: G Alarm
+        INFOPLIST_KEY_NSAlarmKitUsageDescription: G Alarm использует системные будильники, чтобы разбудить вас в выбранное время.
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        MARKETING_VERSION: '0.6.0'
+        CURRENT_PROJECT_VERSION: '6'
+        INFOPLIST_KEY_NSSupportsLiveActivities: YES
+  GAlarmLiveActivity:
+    type: app-extension
+    platform: iOS
+    sources:
+      - LiveActivity
+      - Shared
+    info:
+      path: LiveActivity/Info.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.galarm.prototype.liveactivity
+        MARKETING_VERSION: '0.6.0'
+        CURRENT_PROJECT_VERSION: '6'
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES

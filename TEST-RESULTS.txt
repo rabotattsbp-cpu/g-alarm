@@ -1,0 +1,229 @@
+Building for debugging...
+[0/13] Write sources
+[2/13] Write swift-version--1BA0962812E73E12.txt
+[4/21] Compiling GAlarmCore PersonalWeather.swift
+[5/22] Compiling GAlarmCore AlarmCommand.swift
+[6/22] Compiling GAlarmCore AlarmJournal.swift
+[7/22] Compiling GAlarmCore GCoreRequest.swift
+[8/22] Compiling GAlarmCore MorningBrief.swift
+[9/22] Emitting module GAlarmCore
+[10/22] Compiling GAlarmCore AlarmRecord.swift
+[11/22] Compiling GAlarmCore DayPeriod.swift
+[12/22] Compiling GAlarmCore WeatherFreshness.swift
+[13/23] Wrapping AST for GAlarmCore for debugging
+[15/29] Compiling GAlarmCoreTests PersonalWeatherTests.swift
+[16/29] Compiling GAlarmCoreTests JournalTests.swift
+[17/30] Emitting module GAlarmCoreTests
+[18/30] Compiling GAlarmCoreTests AlarmTests.swift
+[19/30] Compiling GAlarmCoreTests BriefTests.swift
+[20/30] Compiling GAlarmCoreTests CommandTests.swift
+[21/30] Compiling GAlarmCoreTests SnoozeAndPeriodTests.swift
+[22/31] /mnt/data/galarm_06/GAlarm/.build/x86_64-unknown-linux-gnu/debug/GAlarmCorePackageDiscoveredTests.derived/all-discovered-tests.swift
+[23/31] Write sources
+[24/31] Wrapping AST for GAlarmCoreTests for debugging
+[26/34] Compiling GAlarmCorePackageDiscoveredTests GAlarmCoreTests.swift
+[27/34] Emitting module GAlarmCorePackageDiscoveredTests
+[28/34] Compiling GAlarmCorePackageDiscoveredTests all-discovered-tests.swift
+[29/35] /mnt/data/galarm_06/GAlarm/.build/x86_64-unknown-linux-gnu/debug/GAlarmCorePackageTests.derived/runner.swift
+[30/35] Write sources
+[31/35] Wrapping AST for GAlarmCorePackageDiscoveredTests for debugging
+[33/37] Emitting module GAlarmCorePackageTests
+[34/37] Compiling GAlarmCorePackageTests runner.swift
+[35/38] Wrapping AST for GAlarmCorePackageTests for debugging
+[36/38] Write Objects.LinkFileList
+[37/38] Linking GAlarmCorePackageTests.xctest
+Build complete! (12.42s)
+Test Suite 'All tests' started at 2026-12-07 05:25:35.954
+Test Suite 'debug.xctest' started at 2026-12-07 05:25:35.956
+Test Suite 'AlarmTests' started at 2026-12-07 05:25:35.956
+Test Case 'AlarmTests.testArchiveRoundTrip' started at 2026-12-07 05:25:35.956
+Test Case 'AlarmTests.testArchiveRoundTrip' passed (0.002 seconds)
+Test Case 'AlarmTests.testCorruptArchive' started at 2026-12-07 05:25:35.957
+Test Case 'AlarmTests.testCorruptArchive' passed (0.001 seconds)
+Test Case 'AlarmTests.testFormatting' started at 2026-12-07 05:25:35.958
+Test Case 'AlarmTests.testFormatting' passed (0.0 seconds)
+Test Case 'AlarmTests.testInvalidLabel' started at 2026-12-07 05:25:35.958
+Test Case 'AlarmTests.testInvalidLabel' passed (0.0 seconds)
+Test Case 'AlarmTests.testInvalidTime' started at 2026-12-07 05:25:35.959
+Test Case 'AlarmTests.testInvalidTime' passed (0.001 seconds)
+Test Case 'AlarmTests.testNextWeek' started at 2026-12-07 05:25:35.959
+Test Case 'AlarmTests.testNextWeek' passed (0.001 seconds)
+Test Case 'AlarmTests.testSameDay' started at 2026-12-07 05:25:35.960
+Test Case 'AlarmTests.testSameDay' passed (0.1 seconds)
+Test Case 'AlarmTests.testStrictlyFuture' started at 2026-12-07 05:25:36.061
+Test Case 'AlarmTests.testStrictlyFuture' passed (0.0 seconds)
+Test Case 'AlarmTests.testTomorrow' started at 2026-12-07 05:25:36.061
+Test Case 'AlarmTests.testTomorrow' passed (0.0 seconds)
+Test Case 'AlarmTests.testWeekly' started at 2026-12-07 05:25:36.061
+Test Case 'AlarmTests.testWeekly' passed (0.101 seconds)
+Test Suite 'AlarmTests' passed at 2026-12-07 05:25:36.162
+	 Executed 10 tests, with 0 failures (0 unexpected) in 0.206 (0.206) seconds
+Test Suite 'BriefTests' started at 2026-12-07 05:25:36.162
+Test Case 'BriefTests.testAllDay' started at 2026-12-07 05:25:36.162
+Test Case 'BriefTests.testAllDay' passed (0.001 seconds)
+Test Case 'BriefTests.testChronological' started at 2026-12-07 05:25:36.162
+Test Case 'BriefTests.testChronological' passed (0.0 seconds)
+Test Case 'BriefTests.testCompoundHour' started at 2026-12-07 05:25:36.163
+Test Case 'BriefTests.testCompoundHour' passed (0.003 seconds)
+Test Case 'BriefTests.testContradictoryPeriod' started at 2026-12-07 05:25:36.166
+Test Case 'BriefTests.testContradictoryPeriod' passed (0.001 seconds)
+Test Case 'BriefTests.testEmpty' started at 2026-12-07 05:25:36.167
+Test Case 'BriefTests.testEmpty' passed (0.0 seconds)
+Test Case 'BriefTests.testEmptyTitle' started at 2026-12-07 05:25:36.167
+Test Case 'BriefTests.testEmptyTitle' passed (0.0 seconds)
+Test Case 'BriefTests.testEvening' started at 2026-12-07 05:25:36.167
+Test Case 'BriefTests.testEvening' passed (0.001 seconds)
+Test Case 'BriefTests.testGCoreLong' started at 2026-12-07 05:25:36.168
+Test Case 'BriefTests.testGCoreLong' passed (0.001 seconds)
+Test Case 'BriefTests.testGCoreRoundTrip' started at 2026-12-07 05:25:36.169
+Test Case 'BriefTests.testGCoreRoundTrip' passed (0.001 seconds)
+Test Case 'BriefTests.testGCoreWrongAction' started at 2026-12-07 05:25:36.169
+Test Case 'BriefTests.testGCoreWrongAction' passed (0.0 seconds)
+Test Case 'BriefTests.testGCoreWrongVersion' started at 2026-12-07 05:25:36.170
+Test Case 'BriefTests.testGCoreWrongVersion' passed (0.0 seconds)
+Test Case 'BriefTests.testInvalidDuration' started at 2026-12-07 05:25:36.170
+Test Case 'BriefTests.testInvalidDuration' passed (0.0 seconds)
+Test Case 'BriefTests.testLimit' started at 2026-12-07 05:25:36.170
+Test Case 'BriefTests.testLimit' passed (0.0 seconds)
+Test Case 'BriefTests.testLongTitle' started at 2026-12-07 05:25:36.170
+Test Case 'BriefTests.testLongTitle' passed (0.0 seconds)
+Test Case 'BriefTests.testNumericMorning' started at 2026-12-07 05:25:36.171
+Test Case 'BriefTests.testNumericMorning' passed (0.001 seconds)
+Test Case 'BriefTests.testOngoing' started at 2026-12-07 05:25:36.171
+Test Case 'BriefTests.testOngoing' passed (0.0 seconds)
+Test Case 'BriefTests.testPastIgnored' started at 2026-12-07 05:25:36.172
+Test Case 'BriefTests.testPastIgnored' passed (0.0 seconds)
+Test Case 'BriefTests.testSpeech' started at 2026-12-07 05:25:36.172
+Test Case 'BriefTests.testSpeech' passed (0.0 seconds)
+Test Case 'BriefTests.testTomorrowIgnored' started at 2026-12-07 05:25:36.172
+Test Case 'BriefTests.testTomorrowIgnored' passed (0.0 seconds)
+Test Case 'BriefTests.testUnavailableNotEmpty' started at 2026-12-07 05:25:36.172
+Test Case 'BriefTests.testUnavailableNotEmpty' passed (0.0 seconds)
+Test Case 'BriefTests.testWordAmbiguity' started at 2026-12-07 05:25:36.172
+Test Case 'BriefTests.testWordAmbiguity' passed (0.001 seconds)
+Test Case 'BriefTests.testWordHour' started at 2026-12-07 05:25:36.173
+Test Case 'BriefTests.testWordHour' passed (0.001 seconds)
+Test Suite 'BriefTests' passed at 2026-12-07 05:25:36.173
+	 Executed 22 tests, with 0 failures (0 unexpected) in 0.011 (0.011) seconds
+Test Suite 'CommandTests' started at 2026-12-07 05:25:36.173
+Test Case 'CommandTests.testAmbiguity' started at 2026-12-07 05:25:36.173
+Test Case 'CommandTests.testAmbiguity' passed (0.101 seconds)
+Test Case 'CommandTests.testDaily' started at 2026-12-07 05:25:36.275
+Test Case 'CommandTests.testDaily' passed (0.001 seconds)
+Test Case 'CommandTests.testDecodedInvalidDraft' started at 2026-12-07 05:25:36.276
+Test Case 'CommandTests.testDecodedInvalidDraft' passed (0.101 seconds)
+Test Case 'CommandTests.testHourOnly' started at 2026-12-07 05:25:36.376
+Test Case 'CommandTests.testHourOnly' passed (0.001 seconds)
+Test Case 'CommandTests.testInvalidHour' started at 2026-12-07 05:25:36.377
+Test Case 'CommandTests.testInvalidHour' passed (0.001 seconds)
+Test Case 'CommandTests.testInvalidMinute' started at 2026-12-07 05:25:36.378
+Test Case 'CommandTests.testInvalidMinute' passed (0.001 seconds)
+Test Case 'CommandTests.testNegativeCommand' started at 2026-12-07 05:25:36.378
+Test Case 'CommandTests.testNegativeCommand' passed (0.001 seconds)
+Test Case 'CommandTests.testRoundTrip' started at 2026-12-07 05:25:36.379
+Test Case 'CommandTests.testRoundTrip' passed (0.0 seconds)
+Test Case 'CommandTests.testSimple' started at 2026-12-07 05:25:36.379
+Test Case 'CommandTests.testSimple' passed (0.001 seconds)
+Test Case 'CommandTests.testTomorrowAfterTime' started at 2026-12-07 05:25:36.380
+Test Case 'CommandTests.testTomorrowAfterTime' passed (0.001 seconds)
+Test Case 'CommandTests.testTomorrowBeforeTimeRejected' started at 2026-12-07 05:25:36.381
+Test Case 'CommandTests.testTomorrowBeforeTimeRejected' passed (0.001 seconds)
+Test Case 'CommandTests.testTomorrowSuffix' started at 2026-12-07 05:25:36.382
+Test Case 'CommandTests.testTomorrowSuffix' passed (0.001 seconds)
+Test Case 'CommandTests.testUnknownAction' started at 2026-12-07 05:25:36.382
+Test Case 'CommandTests.testUnknownAction' passed (0.001 seconds)
+Test Case 'CommandTests.testWeatherExpired' started at 2026-12-07 05:25:36.383
+Test Case 'CommandTests.testWeatherExpired' passed (0.0 seconds)
+Test Case 'CommandTests.testWeatherFresh' started at 2026-12-07 05:25:36.383
+Test Case 'CommandTests.testWeatherFresh' passed (0.0 seconds)
+Test Case 'CommandTests.testWeatherFuture' started at 2026-12-07 05:25:36.383
+Test Case 'CommandTests.testWeatherFuture' passed (0.0 seconds)
+Test Case 'CommandTests.testWeekdays' started at 2026-12-07 05:25:36.384
+Test Case 'CommandTests.testWeekdays' passed (0.101 seconds)
+Test Case 'CommandTests.testWeekend' started at 2026-12-07 05:25:36.485
+Test Case 'CommandTests.testWeekend' passed (0.001 seconds)
+Test Suite 'CommandTests' passed at 2026-12-07 05:25:36.485
+	 Executed 18 tests, with 0 failures (0 unexpected) in 0.312 (0.312) seconds
+Test Suite 'JournalTests' started at 2026-12-07 05:25:36.485
+Test Case 'JournalTests.testAlreadyFiredOneShotDisabled' started at 2026-12-07 05:25:36.485
+Test Case 'JournalTests.testAlreadyFiredOneShotDisabled' passed (0.0 seconds)
+Test Case 'JournalTests.testCorruptDiskNotOverwritten' started at 2026-12-07 05:25:36.486
+Test Case 'JournalTests.testCorruptDiskNotOverwritten' passed (0.002 seconds)
+Test Case 'JournalTests.testCrashAfterCancelBeforeCommit' started at 2026-12-07 05:25:36.487
+Test Case 'JournalTests.testCrashAfterCancelBeforeCommit' passed (0.001 seconds)
+Test Case 'JournalTests.testCrashAfterScheduleBeforeCancel' started at 2026-12-07 05:25:36.488
+Test Case 'JournalTests.testCrashAfterScheduleBeforeCancel' passed (0.0 seconds)
+Test Case 'JournalTests.testCrashBeforeSchedule' started at 2026-12-07 05:25:36.488
+Test Case 'JournalTests.testCrashBeforeSchedule' passed (0.0 seconds)
+Test Case 'JournalTests.testCreationConfirmed' started at 2026-12-07 05:25:36.489
+Test Case 'JournalTests.testCreationConfirmed' passed (0.0 seconds)
+Test Case 'JournalTests.testCreationInterrupted' started at 2026-12-07 05:25:36.489
+Test Case 'JournalTests.testCreationInterrupted' passed (0.0 seconds)
+Test Case 'JournalTests.testDeleteRecovery' started at 2026-12-07 05:25:36.489
+Test Case 'JournalTests.testDeleteRecovery' passed (0.0 seconds)
+Test Case 'JournalTests.testDisableRecovery' started at 2026-12-07 05:25:36.489
+Test Case 'JournalTests.testDisableRecovery' passed (0.0 seconds)
+Test Case 'JournalTests.testDiskRoundTripAndInvalidWritePreservesFile' started at 2026-12-07 05:25:36.489
+Test Case 'JournalTests.testDiskRoundTripAndInvalidWritePreservesFile' passed (0.003 seconds)
+Test Case 'JournalTests.testDuplicateArchiveRejected' started at 2026-12-07 05:25:36.492
+Test Case 'JournalTests.testDuplicateArchiveRejected' passed (0.0 seconds)
+Test Case 'JournalTests.testMissingBothNeverReschedules' started at 2026-12-07 05:25:36.493
+Test Case 'JournalTests.testMissingBothNeverReschedules' passed (0.0 seconds)
+Test Case 'JournalTests.testMissingOldRejected' started at 2026-12-07 05:25:36.493
+Test Case 'JournalTests.testMissingOldRejected' passed (0.0 seconds)
+Test Case 'JournalTests.testSecondPendingRejected' started at 2026-12-07 05:25:36.493
+Test Case 'JournalTests.testSecondPendingRejected' passed (0.0 seconds)
+Test Case 'JournalTests.testUnknownNeverCancelled' started at 2026-12-07 05:25:36.493
+Test Case 'JournalTests.testUnknownNeverCancelled' passed (0.0 seconds)
+Test Suite 'JournalTests' passed at 2026-12-07 05:25:36.493
+	 Executed 15 tests, with 0 failures (0 unexpected) in 0.008 (0.008) seconds
+Test Suite 'PersonalWeatherTests' started at 2026-12-07 05:25:36.493
+Test Case 'PersonalWeatherTests.testBadValues' started at 2026-12-07 05:25:36.493
+Test Case 'PersonalWeatherTests.testBadValues' passed (0.001 seconds)
+Test Case 'PersonalWeatherTests.testFuture' started at 2026-12-07 05:25:36.494
+Test Case 'PersonalWeatherTests.testFuture' passed (0.001 seconds)
+Test Case 'PersonalWeatherTests.testInvalidCoordinates' started at 2026-12-07 05:25:36.495
+Test Case 'PersonalWeatherTests.testInvalidCoordinates' passed (0.0 seconds)
+Test Case 'PersonalWeatherTests.testMissingFields' started at 2026-12-07 05:25:36.495
+Test Case 'PersonalWeatherTests.testMissingFields' passed (0.0 seconds)
+Test Case 'PersonalWeatherTests.testStale' started at 2026-12-07 05:25:36.495
+Test Case 'PersonalWeatherTests.testStale' passed (0.0 seconds)
+Test Case 'PersonalWeatherTests.testURLNoKey' started at 2026-12-07 05:25:36.495
+Test Case 'PersonalWeatherTests.testURLNoKey' passed (0.001 seconds)
+Test Case 'PersonalWeatherTests.testUnknownCode' started at 2026-12-07 05:25:36.496
+Test Case 'PersonalWeatherTests.testUnknownCode' passed (0.0 seconds)
+Test Case 'PersonalWeatherTests.testValidSnapshot' started at 2026-12-07 05:25:36.496
+Test Case 'PersonalWeatherTests.testValidSnapshot' passed (0.1 seconds)
+Test Case 'PersonalWeatherTests.testWrongUnits' started at 2026-12-07 05:25:36.597
+Test Case 'PersonalWeatherTests.testWrongUnits' passed (0.001 seconds)
+Test Suite 'PersonalWeatherTests' passed at 2026-12-07 05:25:36.597
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.104 (0.104) seconds
+Test Suite 'SnoozeAndPeriodTests' started at 2026-12-07 05:25:36.597
+Test Case 'SnoozeAndPeriodTests.testDayPeriodBoundaries' started at 2026-12-07 05:25:36.597
+Test Case 'SnoozeAndPeriodTests.testDayPeriodBoundaries' passed (0.0 seconds)
+Test Case 'SnoozeAndPeriodTests.testDefaultOff' started at 2026-12-07 05:25:36.598
+Test Case 'SnoozeAndPeriodTests.testDefaultOff' passed (0.0 seconds)
+Test Case 'SnoozeAndPeriodTests.testFailedScheduleKeepsSnoozeDisabledRecord' started at 2026-12-07 05:25:36.598
+Test Case 'SnoozeAndPeriodTests.testFailedScheduleKeepsSnoozeDisabledRecord' passed (0.0 seconds)
+Test Case 'SnoozeAndPeriodTests.testIntervals' started at 2026-12-07 05:25:36.598
+Test Case 'SnoozeAndPeriodTests.testIntervals' passed (0.0 seconds)
+Test Case 'SnoozeAndPeriodTests.testJournalPreservesSnooze' started at 2026-12-07 05:25:36.598
+Test Case 'SnoozeAndPeriodTests.testJournalPreservesSnooze' passed (0.0 seconds)
+Test Case 'SnoozeAndPeriodTests.testLegacyRecord' started at 2026-12-07 05:25:36.598
+Test Case 'SnoozeAndPeriodTests.testLegacyRecord' passed (0.002 seconds)
+Test Case 'SnoozeAndPeriodTests.testPeriodUsesLocalTimeZone' started at 2026-12-07 05:25:36.600
+Test Case 'SnoozeAndPeriodTests.testPeriodUsesLocalTimeZone' passed (0.002 seconds)
+Test Case 'SnoozeAndPeriodTests.testRejectUnsupportedSnooze' started at 2026-12-07 05:25:36.602
+Test Case 'SnoozeAndPeriodTests.testRejectUnsupportedSnooze' passed (0.001 seconds)
+Test Case 'SnoozeAndPeriodTests.testSnoozeRoundTrip' started at 2026-12-07 05:25:36.602
+Test Case 'SnoozeAndPeriodTests.testSnoozeRoundTrip' passed (0.101 seconds)
+Test Suite 'SnoozeAndPeriodTests' passed at 2026-12-07 05:25:36.703
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.106 (0.106) seconds
+Test Suite 'debug.xctest' passed at 2026-12-07 05:25:36.703
+	 Executed 83 tests, with 0 failures (0 unexpected) in 0.746 (0.746) seconds
+Test Suite 'All tests' passed at 2026-12-07 05:25:36.703
+	 Executed 83 tests, with 0 failures (0 unexpected) in 0.746 (0.746) seconds
+◇ Test run started.
+↳ Testing Library Version: 6.2.1 (c9d57c83568b06d)
+↳ Target Platform: x86_64-unknown-linux-gnu
+✔ Test run with 0 tests in 0 suites passed after 0.001 seconds.

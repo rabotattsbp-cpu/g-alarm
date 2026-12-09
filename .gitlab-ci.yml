@@ -1,0 +1,50 @@
+stages:
+  - test
+  - deploy
+  - verify
+
+preview-check:
+  stage: test
+  image: mcr.microsoft.com/playwright:v1.55.0-noble
+  script:
+    - npm install --no-save --no-audit --no-fund playwright@1.55.0
+    - node preview/test.mjs
+    - node preview/test.mjs
+  artifacts:
+    when: always
+    paths:
+      - audit-shots/
+    expire_in: 14 days
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_BRANCH == "power-0.9.19"'
+
+preview:
+  stage: deploy
+  image: alpine:3.22
+  script:
+    - mkdir -p public
+    - cp preview/index.html preview/sw.js public/
+    - sed -i "s/__G_ALARM_BUILD__/$CI_COMMIT_SHA/g" public/index.html public/sw.js
+    - |
+      printf '{"build":"%s"}\n' "$CI_COMMIT_SHA" > public/version.json
+    - test -s public/index.html
+    - test -s public/version.json
+    - test -s public/sw.js
+    - 'echo "Preview: ${CI_PAGES_URL}"'
+  pages: true
+  artifacts:
+    paths:
+      - public
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+# Deployment success alone does not establish that a phone can download the site.
+# Anonymous verification is intentional. A restricted site reports a distinct blocker.
+preview-live-check:
+  stage: verify
+  image: node:22-alpine
+  script:
+    - node preview/verify-live.mjs
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
