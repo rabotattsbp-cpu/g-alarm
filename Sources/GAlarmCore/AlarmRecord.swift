@@ -35,11 +35,7 @@ public struct AlarmRecord: Identifiable, Codable, Equatable, Sendable {
     public var repeatText: String { days.isEmpty ? "Однократно" : days.count == 7 ? "Каждый день" : Weekday.ordered.filter { days.contains($0) }.map(\.shortTitle).joined(separator: " · ") }
     public func nextOccurrence(after now: Date, calendar: Calendar = .current) -> Date? {
         guard valid else { return nil }
-        let candidates: [Weekday?] = days.isEmpty ? [nil] : days.map { Optional($0) }
-        return candidates.compactMap { day in
-            var c = DateComponents(); c.hour = hour; c.minute = minute; c.second = 0; c.weekday = day?.rawValue
-            return calendar.nextDate(after: now, matching: c, matchingPolicy: .nextTime, repeatedTimePolicy: .first, direction: .forward)
-        }.min()
+        return GTimeEngine.nextOccurrence(hour: hour, minute: minute, days: days, after: now, calendar: calendar)
     }
 }
 public enum AlarmArchive {

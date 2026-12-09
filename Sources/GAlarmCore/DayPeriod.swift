@@ -3,7 +3,8 @@ import Foundation
 public enum DayPeriod: String, Sendable {
     case night, morning, day, evening
     public static func at(_ date: Date, calendar: Calendar = .current) -> Self {
-        switch calendar.component(.hour, from: date) {
+        guard GTimeEngine.supports(date) else { return .night }
+        return switch calendar.component(.hour, from: date) {
         case 5..<12: .morning
         case 12..<18: .day
         case 18..<23: .evening

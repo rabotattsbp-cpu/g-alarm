@@ -19,7 +19,8 @@ public enum GScheduleProjection {
     /// The one-shot date is always calculated relative to the original observation.
     /// A repeating alarm is projected at most once per calendar day.
     public static func occurrence(of record: AlarmRecord, on day: DateInterval, after now: Date, calendar: Calendar = .current) -> Date? {
-        guard record.enabled, day.end > now else { return nil }
+        guard record.enabled, GTimeEngine.supports(now), GTimeEngine.supports(day.start),
+              GTimeEngine.supports(day.end), day.end > day.start, day.end > now else { return nil }
         let anchor = record.days.isEmpty ? now : max(now, day.start.addingTimeInterval(-1))
         guard let date = record.nextOccurrence(after: anchor, calendar: calendar),
               date >= day.start, date < day.end else { return nil }
@@ -35,11 +36,8 @@ public enum GScheduleProjection {
     /// Project each alarm forward by actual occurrences, not every possible weekday
     /// on every calendar day. A sparse weekly alarm is evaluated only when needed.
     public static func week(in records: [AlarmRecord], after now: Date, calendar: Calendar = .current) -> [Day] {
-        let start = calendar.startOfDay(for: now)
-        let intervals = (0..<7).compactMap { offset -> DateInterval? in
-            guard let day = calendar.date(byAdding: .day, value: offset, to: start) else { return nil }
-            return calendar.dateInterval(of: .day, for: day)
-        }
+        let intervals = GTimeEngine.dayIntervals(from: now, count: 7, calendar: calendar)
+        guard !intervals.isEmpty else { return [] }
         var earliest = [Date?](repeating: nil, count: intervals.count)
         var counts = [Int](repeating: 0, count: intervals.count)
         for record in records where record.enabled {

@@ -19,10 +19,10 @@ public struct MorningBrief: Equatable, Sendable {
     public var speech: String { ([greeting, calendarLine] + eventLines).joined(separator: ". ") + "." }
     public static func make(now: Date, calendar: Calendar = .current, source: BriefCalendar) -> Self {
         let greeting = DayPeriod.at(now, calendar: calendar).greeting
-        guard case let .available(events) = source, let day = calendar.dateInterval(of: .day, for: now) else {
+        guard case let .available(events) = source, let day = GTimeEngine.dayInterval(containing: now, calendar: calendar) else {
             return .init(greeting: greeting, calendarLine: "Календарь недоступен", eventLines: [])
         }
-        let relevant = events.filter { $0.end > $0.start && $0.start < day.end && $0.end > day.start && ($0.allDay || $0.end > now) }.sorted {
+        let relevant = events.filter { GTimeEngine.supports($0.start) && GTimeEngine.supports($0.end) && $0.end > $0.start && $0.start < day.end && $0.end > day.start && ($0.allDay || $0.end > now) }.sorted {
             if $0.allDay != $1.allDay { return $0.allDay }
             if $0.start != $1.start { return $0.start < $1.start }
             return $0.title < $1.title

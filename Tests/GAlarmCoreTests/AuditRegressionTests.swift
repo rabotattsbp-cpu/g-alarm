@@ -25,4 +25,22 @@ final class AuditRegressionTests: XCTestCase {
         XCTAssertNil(report.forecast(at: midnight))
         XCTAssertFalse(report.speech(at: midnight)?.contains("Сегодня от") ?? true)
     }
+
+    func testInvalidCalendarInputsFailClosed() throws {
+        let calendar = Calendar(identifier: .gregorian)
+        let record = AlarmRecord(enabled: true)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let event = BriefEvent(title: "Invalid end", start: now.addingTimeInterval(3600), end: Date(timeIntervalSince1970: .infinity))
+        XCTAssertNil(GCalendarWakePlan.make(events: [event], now: now, leadMinutes: 30, calendar: calendar))
+        XCTAssertTrue(MorningBrief.make(now: now, calendar: calendar, source: .available([event])).eventLines.isEmpty)
+        let sleep = try XCTUnwrap(GSleepPlan.make(wake: now.addingTimeInterval(3600), sleepMinutes: 480, preparationMinutes: 15, now: now))
+        for value in [Double.nan, Double.infinity, -Double.infinity, 1e30, -1e30] {
+            let invalid = Date(timeIntervalSince1970: value)
+            XCTAssertNil(record.nextOccurrence(after: invalid, calendar: calendar))
+            XCTAssertTrue(GScheduleProjection.week(in: [record], after: invalid, calendar: calendar).isEmpty)
+            XCTAssertNil(GCalendarWakePlan.make(events: [], now: invalid, leadMinutes: 30, calendar: calendar))
+            XCTAssertNil(GTimeEngine.minuteFloor(invalid, calendar: calendar))
+            if !value.isFinite { XCTAssertEqual(sleep.minutesAvailable(after: invalid), 0) }
+        }
+    }
 }

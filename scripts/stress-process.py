@@ -18,7 +18,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="g-stress-") as directory:
         root = Path(directory)
         worker = root / "worker"
-        sources = ["AlarmRecord.swift", "AlarmTone.swift", "AlarmCountdownPolicy.swift",
+        sources = ["AlarmRecord.swift", "GTimeEngine.swift", "AlarmTone.swift", "AlarmCountdownPolicy.swift",
                    "AlarmJournal.swift", "JournalRecovery.swift"]
         subprocess.run(["swiftc", "-swift-version", "6", "-O",
                         *[str(ROOT / "Sources/GAlarmCore" / name) for name in sources],

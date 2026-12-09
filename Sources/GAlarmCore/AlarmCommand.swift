@@ -26,7 +26,9 @@ public struct AlarmCommand: Codable, Equatable, Sendable {
         }
         let record = AlarmRecord(hour: hour, minute: minute, days: days, enabled: true)
         if repeatMode == .tomorrow {
-            guard let next = record.nextOccurrence(after: now, calendar: calendar), let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(next, inSameDayAs: tomorrow) else { throw Failure.tomorrowNotNext }
+            let days = GTimeEngine.dayIntervals(from: now, count: 2, calendar: calendar)
+            guard days.count == 2, let next = record.nextOccurrence(after: now, calendar: calendar),
+                  next >= days[1].start, next < days[1].end else { throw Failure.tomorrowNotNext }
         }
         return record
     }

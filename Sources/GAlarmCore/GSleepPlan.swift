@@ -12,6 +12,7 @@ public struct GSleepPlan: Equatable, Sendable {
         return Self(wake: wake, bedtime: wake.addingTimeInterval(-Double((sleepMinutes + preparationMinutes) * 60)), sleepMinutes: sleepMinutes, preparationMinutes: preparationMinutes)
     }
     public func minutesAvailable(after now: Date) -> Int {
+        guard now.timeIntervalSince1970.isFinite else { return 0 }
         let minutes = floor(wake.timeIntervalSince(now) / 60) - Double(preparationMinutes)
         guard !minutes.isNaN else { return 0 }
         // Clamp in floating point before conversion to avoid Int overflow.
