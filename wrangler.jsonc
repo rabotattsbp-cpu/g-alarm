@@ -1,0 +1,11 @@
+{
+  "name": "g-alarm",
+  "compatibility_date": "2026-12-09",
+  "main": "scripts/cloudflare-worker.mjs",
+  "assets": {
+    "directory": "./dist-cloudflare",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none"
+  }
+}
