@@ -28,7 +28,74 @@ jobs:
           docker pull "$image"
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
-          printf '[extend]\nuseDefault = true\n' > "$tmp/config.toml"
+          cat > "$tmp/config.toml" <<'TOML'
+          [extend]
+          useDefault = true
+          [[rules]]
+          id = "generic-api-key"
+          [[rules.allowlists]]
+          description = "Verified non-secret legacy UserDefaults identifier only"
+          condition = "AND"
+          regexTarget = "line"
+          paths = ['^App/AlarmStore\.swift
+          touch "$tmp/.gitleaksignore"
+          mkdir "$tmp/reports"
+          chmod 777 "$tmp/reports"
+          chmod 755 "$tmp"
+          chmod 644 "$tmp/config.toml" "$tmp/.gitleaksignore"
+          scan() {
+            local label="$1"; shift
+            local rc=0
+            docker run --rm --network none --read-only --tmpfs /tmp \
+              -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+              -v "$GITHUB_WORKSPACE:/repo:ro" -v "$tmp:/audit:ro" -v "$tmp/reports:/reports:rw" \
+              "$image" "$@" --config=/audit/config.toml --gitleaks-ignore-path=/audit \
+              --redact=100 --report-format=json --report-path="/reports/$label.json" --exit-code=42 --no-banner --max-archive-depth=2 /repo \
+              >"$tmp/$label.log" 2>&1 || rc=$?
+            case "$rc" in
+              0) echo "$label: PASS";;
+              42) echo "::error::$label: potential secrets found (values withheld)"
+                  python3 -c 'import json,sys; from collections import Counter; data=json.load(open(sys.argv[1])); print("Rule counts:", json.dumps(dict(Counter(str(x.get("RuleID","unknown")) for x in data)))); import re,subprocess; tracked=set(subprocess.check_output(["git","ls-files","-z"]).decode().split("\x00")); print("Locations:",json.dumps([{"file": p if p in tracked else "[historical or untracked path withheld]", "line": int(x.get("StartLine",0)), "commit": v if re.fullmatch(r"[a-f0-9]{40}",v) else ""} for x in data for p in [str(x.get("File","")).removeprefix("/repo/")] for v in [str(x.get("Commit",""))]]))' "$tmp/reports/$label.json" || echo "Metadata unavailable";;
+              *) echo "::error::$label: scanner execution failed ($rc; details withheld)";;
+            esac
+            return "$rc"
+          }
+          history=0
+          snapshot=0
+          scan history git --log-opts="--all --full-history" || history=$?
+          scan snapshot dir || snapshot=$?
+          test "$history" -eq 0 && test "$snapshot" -eq 0
+]
+          regexes = ['^\s*(?:\}\s*)?else if let legacy = UserDefaults\.standard\.data\(forKey: "g\.alarm\.records\.v1"\) \{\s*
+          touch "$tmp/.gitleaksignore"
+          mkdir "$tmp/reports"
+          chmod 777 "$tmp/reports"
+          chmod 755 "$tmp"
+          chmod 644 "$tmp/config.toml" "$tmp/.gitleaksignore"
+          scan() {
+            local label="$1"; shift
+            local rc=0
+            docker run --rm --network none --read-only --tmpfs /tmp \
+              -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+              -v "$GITHUB_WORKSPACE:/repo:ro" -v "$tmp:/audit:ro" -v "$tmp/reports:/reports:rw" \
+              "$image" "$@" --config=/audit/config.toml --gitleaks-ignore-path=/audit \
+              --redact=100 --report-format=json --report-path="/reports/$label.json" --exit-code=42 --no-banner --max-archive-depth=2 /repo \
+              >"$tmp/$label.log" 2>&1 || rc=$?
+            case "$rc" in
+              0) echo "$label: PASS";;
+              42) echo "::error::$label: potential secrets found (values withheld)"
+                  python3 -c 'import json,sys; from collections import Counter; data=json.load(open(sys.argv[1])); print("Rule counts:", json.dumps(dict(Counter(str(x.get("RuleID","unknown")) for x in data)))); import re,subprocess; tracked=set(subprocess.check_output(["git","ls-files","-z"]).decode().split("\x00")); print("Locations:",json.dumps([{"file": p if p in tracked else "[historical or untracked path withheld]", "line": int(x.get("StartLine",0)), "commit": v if re.fullmatch(r"[a-f0-9]{40}",v) else ""} for x in data for p in [str(x.get("File","")).removeprefix("/repo/")] for v in [str(x.get("Commit",""))]]))' "$tmp/reports/$label.json" || echo "Metadata unavailable";;
+              *) echo "::error::$label: scanner execution failed ($rc; details withheld)";;
+            esac
+            return "$rc"
+          }
+          history=0
+          snapshot=0
+          scan history git --log-opts="--all --full-history" || history=$?
+          scan snapshot dir || snapshot=$?
+          test "$history" -eq 0 && test "$snapshot" -eq 0
+]
+          TOML
           touch "$tmp/.gitleaksignore"
           mkdir "$tmp/reports"
           chmod 777 "$tmp/reports"
