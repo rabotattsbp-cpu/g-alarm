@@ -90,7 +90,8 @@ jobs:
   verify:
     needs: [classify, core-check]
     if: needs.classify.outputs.native == 'true' && needs.core-check.result == 'success'
-    runs-on: macos-26
+    # Standard Intel runner: alternate pool after two arm64 allocation failures.
+    runs-on: macos-26-intel
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
@@ -109,7 +110,7 @@ jobs:
         run: swift test
       - name: Second macOS core test pass and unsigned iOS build
         run: bash scripts/verify-ios.sh
-      - name: Save build evidence privately
+      - name: Save unsigned public build evidence
         uses: actions/upload-artifact@v4
         with:
           name: GAlarm-unsigned-${{ github.sha }}
