@@ -41,3 +41,6 @@ The private native-source artifact includes SHA-256 and SOURCE-REVISION.txt alon
 - Set repository Actions variable G_NATIVE_FREE_CI=enabled only after that verification. Select native-0.9 in Actions > Verify iOS (unsigned) > Run workflow; subsequent native branch pushes run the two Linux passes.
 - Optional macOS build: additionally set G_NATIVE_IOS_FREE_CI=enabled only when the included quota is sufficient for macOS and artifact storage. It runs only on explicit manual dispatch after both Linux passes succeed. macOS runs core tests twice, the existing SDK build and bundle validation, and retains private unsigned build evidence for one day. Remove the opt-in variable after the run. No paid runners or subscriptions are configured here. The unsigned archive cannot be installed without signing.
 - If either opt-in is absent, the corresponding hosted job is skipped; skipped jobs are not passed tests. Keep release gate closed until real evidence exists.
+
+## CI activation — 2026-12-09
+The account owner confirmed an existing zero-dollar Actions budget with stop-usage enabled, no payment method, and creation of the G_NATIVE_FREE_CI repository variable. This documentation-only commit requests the first guarded Linux double audit on GitHub. Results must be verified from job logs; iOS build remains a separate opt-in.
