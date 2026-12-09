@@ -1,7 +1,7 @@
 # G Alarm Native 0.25.5 — build and device validation
 
 This is a native SwiftUI iOS 26+ project, not the web preview. Source branch: native-0.9.
-The Linux pipeline verifies the core and Swift syntax and publishes a private source ZIP only.
+Linux CI verifies core behavior, Swift syntax and build configuration; it does not prove a native iOS build.
 A green Linux pipeline does not establish iOS compilation, installation or alarm behavior.
 
 ## Build on a Mac
@@ -30,15 +30,17 @@ marking the native app ready. A source ZIP, simulator build or Linux tests alone
 No App Store or TestFlight upload is configured.
 
 ## Current readiness
-Linux checks run twice. The native source archive includes codemagic.yaml. The native app and extension still require a real iOS SDK build, signing and the full physical-device QA matrix. The web preview is separately published and is not an installable alarm service. No paid build or distribution has been initiated.
+Critical changes run three core checks plus regression and stress tests. Signed installation and the full physical-device QA matrix remain required; check actual CI evidence for each candidate. The web preview is separately published and is not an installable alarm service. No paid build or distribution has been initiated.
 
 ## Candidate evidence
-The private native-source artifact includes SHA-256 and SOURCE-REVISION.txt alongside the source ZIP. Keep the revision file with the extracted sources for provenance. The macOS build writes build-evidence.txt with actual bundle versions, SDK and revision, explicitly unsigned and device_qa=false. The shared GAlarmRoute source is compiled into both the app and widget. macOS 14+ is required for the Swift package's CryptoKit test environment. A blocked incoming command is discarded rather than replacing an active sheet; invoke it again when the screen is free.
+Historical native-source artifacts include SHA-256 and SOURCE-REVISION.txt alongside the source ZIP. Treat artifacts and logs in this public repository as public. Keep the revision file with the extracted sources for provenance. The macOS build writes build-evidence.txt with actual bundle versions, SDK and revision, explicitly unsigned and device_qa=false. The shared GAlarmRoute source is compiled into both the app and widget. macOS 14+ is required for the Swift package's CryptoKit test environment. A blocked incoming command is discarded rather than replacing an active sheet; invoke it again when the screen is free.
 
-## GitHub Actions — adaptive private native CI (G Registry 1.4)
-- The existing G_NATIVE_FREE_CI=enabled variable is the only opt-in. The account owner must keep the zero-dollar Actions budget with stop-usage enabled; a repository variable is not a spending cap. No larger or paid-only runners, signing or publishing.
+## GitHub Actions — adaptive public native CI (G Registry 1.4)
+- The repository is public as verified on 2026-12-09. Standard ubuntu-24.04 and macos-26 GitHub-hosted runners are free for public repositories and do not consume private-repository included compute usage. No per-run quota confirmation is needed while those conditions hold. Keep the existing G_NATIVE_FREE_CI=enabled opt-in (no new variable needed) and the account's zero-dollar stop-usage budget unchanged; the variable is not a spending cap. No larger or paid-only runners, signing or publishing.
 - On native-0.9 pushes the small classifier inspects the complete before/head diff, not filenames guessed from the commit message. Manual dispatch selects critical native verification. Unknown history, deletions of policy documents and unknown/global paths select full verification.
 - Allowlisted documentation: independent patch and UTF-8 content checks, no heavy jobs. Only specifically allowlisted UI paths select medium risk. Known isolated core paths select large risk. Security, persistence, system alarms, release, CI and unclassified changes are critical.
 - Native changes: two complete core passes and existing source preflight; large and critical add independent regression audit; critical adds a third full pass and stress audit. macOS unsigned device build automatically follows successful native checks, with two macOS core passes (three for critical). Preview changes are checked separately without publishing, with three browser passes for critical changes.
-- The free quota is shared and finite; a budget block, skipped job, cancellation or failed test is not a successful check. Do not retry endlessly or disable the release gate. Real iPhone signing, physical-device QA, accessibility, battery tests and release approval remain mandatory. No change to public Pages.
+- Public standard compute is free, but capacity, concurrency, storage and other service limits still apply. If the repository becomes private again, restore the previous quota check. A budget block, skipped job, cancellation or failed test is not a successful check. Do not retry endlessly or disable the release gate. Real iPhone signing, physical-device QA, accessibility, battery tests and release approval remain mandatory. No change to public Pages.
 - Previous Linux evidence: run 48228345098, source commit 10dc4889e1c6a4dfc4d9a27882e1b91e9151a3cb, two passes of 234 tests, zero failures. This is not evidence that the new adaptive workflow or iOS build has passed.
+- Candidate 114ed249: Actions run 48259942750, Linux 767/767 and three browser passes completed successfully; macOS cancelled twice before runner allocation, no candidate iOS artifact. Retrying only that job on 2026-12-09 returned an action error; no third attempt was created. Exact cancellation reason is unverified. Keep all release gates intact.
+- Public CI evidence is not private: do not upload secrets, personal data or signed user binaries. Standard-runner documentation: https://docs.github.com/en/actions/concepts/billing-and-usage .
