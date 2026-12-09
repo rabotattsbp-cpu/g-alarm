@@ -50,4 +50,17 @@ final class GCoreReadEngineTests: XCTestCase {
         let denied = report(records,authorized:false)
         XCTAssertEqual(try GCoreReadEngine.respond(to:.init(query:.diagnostics), records:records, diagnostics:denied,sleepMinutes:480,preparationMinutes:15,now:now),.diagnostics(denied))
     }
+
+    func testDiagnosticsRequestRejectsStaleAndChangedObservations() throws {
+        let records = [AlarmRecord(enabled: true)]
+        let request = GCoreReadRequest(query: .diagnostics)
+        var changed = records; changed[0].minute = 15
+        for (current, diag) in [(records, report(records, time: now.addingTimeInterval(-6))),
+                                (records, report(records, time: now.addingTimeInterval(1))),
+                                (changed, report(records))] {
+            XCTAssertEqual(try GCoreReadEngine.respond(to: request, records: current, diagnostics: diag, sleepMinutes: 480, preparationMinutes: 15, now: now), .unavailable(.unstable))
+        }
+        let fresh = report(records)
+        XCTAssertEqual(try GCoreReadEngine.respond(to: request, records: records, diagnostics: fresh, sleepMinutes: 480, preparationMinutes: 15, now: now), .diagnostics(fresh))
+    }
 }

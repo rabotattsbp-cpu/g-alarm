@@ -7,3 +7,8 @@ Local, portable Swift policy module. No dependency on G Alarm, AlarmKit, UIKit, 
 - No claims of actual battery improvement or physical-device readiness until measured. No publication or paid resources required.
 
 Pinned source: a57e08817316d87cbb8eac474a68a7b992d5b1d0
+
+## Guardian 2.0 — G Registry 1.5
+- Pinned Guardian source and common policy tests: 095c97a0bb041e71bbb557426745a5b10603ad02. Performance source unchanged.
+- Short-lived diagnostic and G Core read results: 5-second lifetime, monotonic clock and wall-time check, revision invalidation on system refresh and archive/mutation/response transitions. On foreground return, diagnostics re-read; stale results display a warning rather than a green status. No continuous polling; each visible observation gets a single cancellable expiry task.
+- Permission is checked before, between and after observations; OS changes between observations are still possible. In-memory history holds at most 16 diagnostic issue transitions, deduplicated; no identifiers, titles, schedule times, storage or telemetry. Busy is not counted as a failure. No scheduling or cancellation changes. Actual alarm playback and lifecycle behavior require device QA.

@@ -13,6 +13,8 @@ import UIKit
     @Published private(set) var warning: String? = "Состояние будильников ещё не проверено."
     @Published private(set) var busy = false
     @Published private(set) var archiveBlocked = false
+    @Published private(set) var diagnosticRevision: UInt64 = 0
+    private(set) var guardianHistory = GGuardian.History()
     var canEdit: Bool { !busy && !archiveBlocked && !responseBusy && ringing == nil }
     private let service = SystemAlarmService()
     private let url: URL
@@ -37,6 +39,7 @@ import UIKit
         } catch { initialReadFailed = true; archiveBlocked = true; warning = "Архив не прочитан. Изменения заблокированы; данные не удалены." }
     }
     private func blockArchive(_ error: Error) {
+        diagnosticRevision &+= 1
         archiveBlocked = true
         warning = "Состояние архива не подтверждено. Изменения заблокированы. \(error.localizedDescription)"
     }
@@ -80,7 +83,8 @@ import UIKit
     }
     func respondToAlarm(_ id: UUID, snooze: Bool) {
         guard !responseBusy, !busy, ringing?.id == id, !snooze || ringing?.snooze != nil else { return }
-        responseBusy = true; defer { responseBusy = false }
+        diagnosticRevision &+= 1
+        responseBusy = true; defer { responseBusy = false; diagnosticRevision &+= 1 }
         do {
             try service.respond(id, snooze: snooze)
             if !snooze, let ids = try? service.alertingIDs(), ids.isEmpty { confirmedStopRevision += 1 }
@@ -89,6 +93,7 @@ import UIKit
         catch { self.error = error.localizedDescription; refreshRinging() }
     }
     func refresh() {
+        diagnosticRevision &+= 1
         guard !archiveBlocked else { refreshRinging(); return }
         guard syncGate.requestRefresh() else { return }
         do { try reconcile() } catch { /* reconcile has published the warning */ }
@@ -96,6 +101,7 @@ import UIKit
     }
     private func beginMutation() -> Bool {
         guard canEdit, syncGate.beginMutation() else { return false }
+        diagnosticRevision &+= 1
         busy = true
         return true
     }
@@ -105,12 +111,14 @@ import UIKit
         // than immediately repeating a side effect after an error.
         let refreshDeferred = syncGate.finishMutation(allowDeferredRefresh: snapshot.pending == nil)
         busy = false
+        diagnosticRevision &+= 1
         if refreshDeferred { refresh() }
         else { refreshRinging() }
     }
     var canRetryInitialArchive: Bool { initialReadFailed && archiveBlocked && !busy && !responseBusy && persistedSnapshot == nil }
     func retryInitialArchive() -> Bool {
         guard canRetryInitialArchive, UIApplication.shared.isProtectedDataAvailable else { return false }
+        diagnosticRevision &+= 1
         do {
             guard let recovered = try JournalDisk.loadIfPresent(from: url, requiringExisting: true) else { return false }
             try JournalDisk.verify(expected: recovered, at: url)
@@ -127,15 +135,18 @@ import UIKit
         let now = Date()
         let locked = busy || responseBusy
         var valid = !locked && !archiveBlocked && (try? JournalDisk.verify(expected: persistedSnapshot, at: url)) != nil
-        let permitted = service.authorized
+        var permitted = service.authorized
         var first: Set<UUID>?, second: Set<UUID>?
         if !locked && valid && permitted {
             first = try? service.activeIDs()
-            second = try? service.activeIDs()
+            permitted = permitted && service.authorized
+            if permitted { second = try? service.activeIDs() }
             // Do not report a green snapshot if the disk changed during observations.
             valid = (try? JournalDisk.verify(expected: persistedSnapshot, at: url)) != nil
         }
-        return AlarmDiagnostics.inspect(snapshot: snapshot, archiveOK: valid, busy: locked, authorized: permitted && service.authorized, first: first, second: second, activitiesEnabled: ActivityAuthorizationInfo().areActivitiesEnabled, now: now)
+        let report = AlarmDiagnostics.inspect(snapshot: snapshot, archiveOK: valid, busy: locked, authorized: permitted && service.authorized, first: first, second: second, activitiesEnabled: ActivityAuthorizationInfo().areActivitiesEnabled, now: now)
+        guardianHistory.record(report.state)
+        return report
     }
     func exportBackup() throws -> Data {
         guard !busy, !responseBusy, snapshot.pending == nil else { throw JournalError.invalidChange }

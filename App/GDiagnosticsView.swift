@@ -6,12 +6,14 @@ struct GDiagnosticsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @State private var report: AlarmDiagnostics?
+    @State private var stamp: GGuardian.ObservationStamp?
     @State private var missingIcons: [String]?
     @State private var recoveryMessage: String?
     var body: some View {
         NavigationStack {
             List {
-                if let report {
+                if let report, let stamp, phase == .active,
+                   stamp.isCurrent(revision: store.diagnosticRevision, uptime: ProcessInfo.processInfo.systemUptime, date: Date()) {
                     Section {
                         Label(title(report.state), systemImage: report.consistent ? "checkmark.shield" : "exclamationmark.shield")
                             .foregroundStyle(report.consistent ? Color.green : Color.orange)
@@ -32,6 +34,19 @@ struct GDiagnosticsView: View {
                     Section("Важно") {
                         Text("Диагностика сверяет локальный архив и системные идентификаторы. Она не доказывает, что звук сработает в нужный момент. Нужен тест на iPhone.")
                         Text("Никакие будильники не изменяются и не удаляются.")
+                    }
+                }
+                if report != nil && (phase != .active || stamp?.isCurrent(revision: store.diagnosticRevision, uptime: ProcessInfo.processInfo.systemUptime, date: Date()) != true) {
+                    Section {
+                        Label("Результат устарел. Проверьте заново.", systemImage: "exclamationmark.shield").foregroundStyle(.orange)
+                        Text("Предыдущий результат не подтверждает текущее состояние.").font(.caption)
+                    }
+                }
+                if !store.guardianHistory.issues.isEmpty {
+                    Section("История проблем текущего сеанса") {
+                        Text(store.guardianHistory.issues.map { title($0) }.joined(separator: "\n"))
+                            .font(.caption)
+                        Text("До 16 изменений состояния; без имён, времени сигналов и идентификаторов. Не сохраняется после закрытия процесса.").font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 Section {
@@ -55,11 +70,23 @@ struct GDiagnosticsView: View {
             }.navigationTitle("Диагностика")
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
                 .onAppear { check() }
-                .onChange(of: phase) { _, value in if value == .active { check() } }
+                .onChange(of: phase) { _, value in if value == .active { check() } else { stamp = nil } }
+                .onChange(of: store.diagnosticRevision) { _, value in if stamp?.revision != value { stamp = nil } }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in stamp = nil }
+                .task(id: stamp) {
+                    guard let observed = stamp else { return }
+                    do { try await Task.sleep(for: .seconds(observed.remaining(at: ProcessInfo.processInfo.systemUptime))) } catch { return }
+                    guard !Task.isCancelled, stamp == observed else { return }
+                    stamp = nil
+                }
         }
     }
     private func check() {
-        report = store.diagnose()
+        guard phase == .active else { stamp = nil; return }
+        let uptime = ProcessInfo.processInfo.systemUptime
+        let observation = store.diagnose()
+        report = observation
+        stamp = GGuardian.ObservationStamp(revision: store.diagnosticRevision, uptime: uptime, checkedAt: observation.checkedAt)
         if missingIcons == nil { missingIcons = GIconCatalog.names.filter { UIImage(systemName: $0) == nil } }
     }
     private func title(_ state: AlarmDiagnostics.State) -> String {

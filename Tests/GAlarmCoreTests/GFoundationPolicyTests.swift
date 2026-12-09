@@ -56,4 +56,48 @@ final class GFoundationPolicyTests: XCTestCase {
         b.recordFailure(at: .nan)
         XCTAssertTrue(b.allowsAutomaticRetry(at: 13599))
     }
+
+    func testGuardianFreshnessBoundaries() {
+        let date = Date(timeIntervalSince1970: 100)
+        let stamp = GGuardian.ObservationStamp(revision: 7, uptime: 100, checkedAt: date)
+        XCTAssertTrue(stamp.isCurrent(revision: 7, uptime: 104.9, date: date.addingTimeInterval(4.9)))
+        XCTAssertFalse(stamp.isCurrent(revision: 7, uptime: 105, date: date.addingTimeInterval(5)))
+        XCTAssertFalse(stamp.isCurrent(revision: 8, uptime: 101, date: date.addingTimeInterval(1)))
+        XCTAssertFalse(stamp.isCurrent(revision: 7, uptime: 99, date: date))
+        XCTAssertFalse(stamp.isCurrent(revision: 7, uptime: 101, date: date.addingTimeInterval(-1)))
+        XCTAssertFalse(stamp.isCurrent(revision: 7, uptime: 101, date: date.addingTimeInterval(6)))
+        for invalid in [Double.nan, Double.infinity, -Double.infinity, -1] {
+            XCTAssertEqual(stamp.remaining(at: invalid), 0)
+            XCTAssertFalse(stamp.isCurrent(revision: 7, uptime: invalid, date: date))
+            XCTAssertEqual(GGuardian.ObservationStamp(revision: 7, uptime: invalid, checkedAt: date).remaining(at: 101), 0)
+        }
+        XCTAssertTrue(GGuardian.isFresh(checkedAt: date, now: date.addingTimeInterval(5)))
+        XCTAssertFalse(GGuardian.isFresh(checkedAt: date, now: date.addingTimeInterval(5.001)))
+        XCTAssertFalse(GGuardian.isFresh(checkedAt: date, now: date.addingTimeInterval(-1)))
+    }
+
+    func testGuardianHistoryDeduplicatesAndRecordsRecurrence() {
+        var history = GGuardian.History()
+        history.record(.busy); history.record(.verified)
+        XCTAssertTrue(history.issues.isEmpty)
+        history.record(.mismatch); history.record(.busy); history.record(.mismatch)
+        XCTAssertEqual(history.issues, [.mismatch])
+        history.record(.verified); history.record(.mismatch)
+        XCTAssertEqual(history.issues, [.mismatch, .mismatch])
+        history.clear()
+        XCTAssertTrue(history.issues.isEmpty)
+        history.record(.mismatch)
+        XCTAssertEqual(history.issues, [.mismatch])
+    }
+
+    func testGuardianHistoryFloodRemainsBounded() {
+        var history = GGuardian.History()
+        for i in 0..<10000 {
+            history.record(i.isMultiple(of: 2) ? .permissionMissing : .archiveUnavailable)
+            XCTAssertLessThanOrEqual(history.issues.count, GGuardian.History.capacity)
+        }
+        XCTAssertEqual(history.issues.count, 16)
+        XCTAssertEqual(history.issues.first, .permissionMissing)
+        XCTAssertEqual(history.issues.last, .archiveUnavailable)
+    }
 }

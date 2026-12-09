@@ -57,6 +57,7 @@ struct CommandSheet: View {
     @State private var readQuery: GCoreReadRequest?
     @State private var readResult: GCoreReadResult?
     @State private var readAt: Date?
+    @State private var readStamp: GGuardian.ObservationStamp?
     @State private var original: AlarmRecord?
     @State private var aiProposal: String?
     @State private var aiBusy = false
@@ -68,7 +69,7 @@ struct CommandSheet: View {
         NavigationStack {
             Form {
                 Section("Команда") {
-                    TextField("Будильник на 07:30 по будням", text: $input, axis: .vertical).onChange(of: input) { _,_ in preview = nil; expected = nil; original = nil; message = nil; queryUpcoming = false; readQuery = nil; readResult = nil; readAt = nil; draftID = UUID(); draftContext = nil; followup = ""; cancelAI() }.disabled(busy)
+                    TextField("Будильник на 07:30 по будням", text: $input, axis: .vertical).onChange(of: input) { _,_ in preview = nil; expected = nil; original = nil; message = nil; queryUpcoming = false; readQuery = nil; readResult = nil; readAt = nil; readStamp = nil; draftID = UUID(); draftContext = nil; followup = ""; cancelAI() }.disabled(busy)
                     Text("Можно диктовать: «Джи, разбуди меня в семь тридцать по будням» или «Когда следующий будильник?». Установка только после подтверждения.").font(.caption).foregroundStyle(.secondary)
                     Button { if speech.listening { speech.stop() } else { Task { await speech.start() } } } label: {
                         Label(speech.listening ? "Остановить запись" : "Сказать команду", systemImage: speech.listening ? "stop.circle.fill" : "mic.fill")
@@ -110,7 +111,12 @@ struct CommandSheet: View {
                 }
                 if let request = readQuery, let result = readResult {
                     Section(request.query.title) {
-                        GCoreReadView(result: result)
+                        if let readStamp, phase == .active,
+                           readStamp.isCurrent(revision: store.diagnosticRevision, uptime: ProcessInfo.processInfo.systemUptime, date: Date()) {
+                            GCoreReadView(result: result)
+                        } else {
+                            Label("Ответ устарел. Обновите его.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                        }
                         if let readAt { Text("Снимок на " + readAt.formatted(date: .omitted, time: .standard)).font(.caption).foregroundStyle(.secondary) }
                         Button("Обновить ответ") { performRead(request) }.disabled(busy || speech.listening || speech.requesting)
                         Text("Только чтение. Никакие сигналы не изменяются.").font(.caption).foregroundStyle(.secondary)
@@ -149,7 +155,16 @@ struct CommandSheet: View {
             }.navigationTitle("Команда G").toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() }.disabled(busy) } }.interactiveDismissDisabled(busy)
             .onAppear { if !input.isEmpty { prepare() } }
             .onChange(of: speech.transcript) { _, value in if speech.listening || !value.isEmpty || speech.error != nil { input = value } }
-            .onChange(of: phase) { _, value in if value == .background || (value == .inactive && speech.listening) { speech.stop(); cancelAI(); readQuery = nil; readResult = nil; readAt = nil; draftContext = nil; followup = "" } }
+            .onChange(of: phase) { _, value in if value == .background || (value == .inactive && speech.listening) { speech.stop(); cancelAI(); readQuery = nil; readResult = nil; readAt = nil; readStamp = nil; draftContext = nil; followup = "" } }
+            .onChange(of: phase) { _, value in if value != .active { readStamp = nil } }
+            .onChange(of: store.diagnosticRevision) { _, value in if readStamp?.revision != value { readStamp = nil } }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in readStamp = nil }
+            .task(id: readStamp) {
+                guard let observed = readStamp else { return }
+                do { try await Task.sleep(for: .seconds(observed.remaining(at: ProcessInfo.processInfo.systemUptime))) } catch { return }
+                guard !Task.isCancelled, readStamp == observed else { return }
+                readStamp = nil
+            }
             .onChange(of: store.ringing?.id) { _, value in if value != nil { speech.stop(); cancelAI(); draftContext = nil; followup = "" } }
             .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { _ in if speech.listening { speech.stop() } }
             .onReceive(NotificationCenter.default.publisher(for: .AVAudioEngineConfigurationChange)) { _ in if speech.listening { speech.stop() } }
@@ -177,7 +192,7 @@ struct CommandSheet: View {
         }
     }
     private func prepare() {
-        preview = nil; expected = nil; original = nil; message = nil; queryUpcoming = false; readQuery = nil; readResult = nil; readAt = nil; draftContext = nil; followup = ""
+        preview = nil; expected = nil; original = nil; message = nil; queryUpcoming = false; readQuery = nil; readResult = nil; readAt = nil; readStamp = nil; draftContext = nil; followup = ""
         do {
             switch try GCoreRequest(text: input).interpret() {
             case .upcoming: queryUpcoming = true
@@ -199,14 +214,17 @@ struct CommandSheet: View {
     }
     private func performRead(_ request: GCoreReadRequest) {
         do {
+            guard phase == .active else { readStamp = nil; return }
+            let uptime = ProcessInfo.processInfo.systemUptime
             let report = store.diagnose()
             let now = Date()
             let profile = GPreferences.profile
             let minutes = profile.sleepMinutes
             let preparation = profile.sleepPreparation
             readResult = try GCoreReadEngine.respond(to: request, records: store.records, diagnostics: report, sleepMinutes: minutes, preparationMinutes: preparation, now: now)
-            readQuery = request; readAt = now
-        } catch { message = error.localizedDescription; readResult = nil; readQuery = nil; readAt = nil }
+            readQuery = request; readAt = report.checkedAt
+            readStamp = GGuardian.ObservationStamp(revision: store.diagnosticRevision, uptime: uptime, checkedAt: report.checkedAt)
+        } catch { message = error.localizedDescription; readResult = nil; readQuery = nil; readAt = nil; readStamp = nil }
     }
     @MainActor private func confirm() async {
         guard !busy, !speech.listening, !speech.requesting, !aiBusy, aiProposal == nil, store.canEdit, phase == .active, preparedInput == input, let preview else { return }

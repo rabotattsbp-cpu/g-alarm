@@ -42,11 +42,11 @@ public enum GCoreReadEngine {
     /// Pure and deterministic given its snapshot; caller owns permission checks.
     public static func respond(to request: GCoreReadRequest, records: [AlarmRecord], diagnostics: AlarmDiagnostics, sleepMinutes: Int, preparationMinutes: Int, now: Date, calendar: Calendar = .current) throws -> GCoreReadResult {
         try request.validate()
+        guard GGuardian.isFresh(checkedAt: diagnostics.checkedAt, now: now), diagnostics.matches(records: records) else { return .unavailable(.unstable) }
         if request.query == .diagnostics { return .diagnostics(diagnostics) }
         guard diagnostics.state == .verified else { return .unavailable(diagnostics.state) }
-        guard diagnostics.matches(records: records), diagnostics.saved == records.count, diagnostics.enabled == records.filter(\.enabled).count,
-              (try? AlarmSnapshot(records: records).validate()) != nil,
-              now >= diagnostics.checkedAt, now.timeIntervalSince(diagnostics.checkedAt) <= 5 else {
+        guard diagnostics.saved == records.count, diagnostics.enabled == records.filter(\.enabled).count,
+              (try? AlarmSnapshot(records: records).validate()) != nil else {
             return .unavailable(.unstable)
         }
         let next = UpcomingAlarm.next(in: records, after: now, calendar: calendar)
