@@ -46,7 +46,7 @@ jobs:
             case "$rc" in
               0) echo "$label: PASS";;
               42) echo "::error::$label: potential secrets found (values withheld)"
-                  python3 -c 'import json,sys; from collections import Counter; data=json.load(open(sys.argv[1])); print("Rule counts:", json.dumps(dict(Counter(str(x.get("RuleID","unknown")) for x in data))))' "$tmp/reports/$label.json" || echo "Metadata unavailable";;
+                  python3 -c 'import json,sys; from collections import Counter; data=json.load(open(sys.argv[1])); print("Rule counts:", json.dumps(dict(Counter(str(x.get("RuleID","unknown")) for x in data)))); import re,subprocess; tracked=set(subprocess.check_output(["git","ls-files","-z"]).decode().split("\x00")); print("Locations:",json.dumps([{"file": p if p in tracked else "[historical or untracked path withheld]", "line": int(x.get("StartLine",0)), "commit": v if re.fullmatch(r"[a-f0-9]{40}",v) else ""} for x in data for p in [str(x.get("File","")).removeprefix("/repo/")] for v in [str(x.get("Commit",""))]]))' "$tmp/reports/$label.json" || echo "Metadata unavailable";;
               *) echo "::error::$label: scanner execution failed ($rc; details withheld)";;
             esac
             return "$rc"
