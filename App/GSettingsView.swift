@@ -81,7 +81,7 @@ struct GSettingsView: View {
                         ForEach(SnoozeInterval.allCases, id: \.self) { value in Text(value.title).tag(value.rawValue) }
                     }
                     Text("Меняются только новые будильники. Мягкое пробуждение использует 20-секундный сигнал с плавным нарастанием амплитуды, а не изменяет системную громкость. Реальное воспроизведение требует проверки на iPhone.").font(.caption)
-                    Toggle("Тактильная отдача", isOn: $haptics)
+                    Toggle("Тактильная отдача", isOn: $haptics).accessibilityIdentifier("g.settings.haptics")
                 }
                 Section("G Sync — перенос настроек") {
                     Text("Файл профиля переносит звук, откладывание, план сна, подготовку, дорогу и тактильную отдачу. Не содержит будильников, ключей, событий или разрешений. Автоматической синхронизации нет.").font(.caption)

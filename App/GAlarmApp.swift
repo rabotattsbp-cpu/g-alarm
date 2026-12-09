@@ -48,12 +48,12 @@ struct HomeView: View {
                     }.buttonStyle(.bordered).disabled(store.ringing != nil)
                     Button { showSettings = true } label: { Label("Настройки", systemImage: "gearshape").frame(maxWidth: .infinity, alignment: .leading) }.buttonStyle(.bordered).disabled(store.ringing != nil)
                     if let warning = store.warning { Label(warning, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange).accessibilityAddTraits(.updatesFrequently) }
-                    HStack { Text("Будильники").font(.title2.bold()); Spacer(); Button { editing = AlarmEditorSession(newRecord: GPreferences.current.applying(to: AlarmRecord(enabled: true))) } label: { Image(systemName: "plus").font(.title2).frame(width: 48, height: 48).background(accent.opacity(0.16), in: Circle()) }.accessibilityLabel("Добавить будильник").disabled(!store.canEdit) }
+                    HStack { Text("Будильники").font(.title2.bold()); Spacer(); Button { editing = AlarmEditorSession(newRecord: GPreferences.current.applying(to: AlarmRecord(enabled: true))) } label: { Image(systemName: "plus").font(.title2).frame(width: 48, height: 48).background(accent.opacity(0.16), in: Circle()) }.accessibilityLabel("Добавить будильник").accessibilityIdentifier("g.home.add").disabled(!store.canEdit) }
                     if store.records.isEmpty { ContentUnavailableView("Нет будильников", systemImage: "alarm", description: Text("Нажмите +, чтобы создать первый.")) }
                     ForEach(store.records.sorted { ($0.hour, $0.minute) < ($1.hour, $1.minute) }) { item in
                         AlarmSwipeRow(item: item, revealed: $revealedAlarm, canEdit: store.canEdit, remove: { _ = store.remove(item) }) {
                         HStack {
-                            Button { if revealedAlarm != nil { revealedAlarm = nil } else { editing = AlarmEditorSession(existing: item) } } label: { VStack(alignment: .leading, spacing: 5) { Text(item.clockText).font(.system(size: 43, weight: .light, design: .rounded)).monospacedDigit(); Text(item.label).font(.headline); Text(item.repeatText).font(.caption).foregroundStyle(.secondary); if let snooze = item.snooze { Label(snooze.title, systemImage: "clock.arrow.circlepath").font(.caption2).foregroundStyle(accent) }; if item.islandLeadTime != nil { Label("Островок за 5 мин", systemImage: "timer").font(.caption2).foregroundStyle(accent) } }.frame(maxWidth: .infinity, alignment: .leading) }.buttonStyle(.plain).disabled(!store.canEdit)
+                            Button { if revealedAlarm != nil { revealedAlarm = nil } else { editing = AlarmEditorSession(existing: item) } } label: { VStack(alignment: .leading, spacing: 5) { Text(item.clockText).font(.system(size: 43, weight: .light, design: .rounded)).monospacedDigit(); Text(item.label).font(.headline); Text(item.repeatText).font(.caption).foregroundStyle(.secondary); if let snooze = item.snooze { Label(snooze.title, systemImage: "clock.arrow.circlepath").font(.caption2).foregroundStyle(accent) }; if item.islandLeadTime != nil { Label("Островок за 5 мин", systemImage: "timer").font(.caption2).foregroundStyle(accent) } }.frame(maxWidth: .infinity, alignment: .leading) }.buttonStyle(.plain).accessibilityIdentifier("g.home.alarm." + item.id.uuidString).disabled(!store.canEdit)
                             Toggle("Будильник \(item.clockText)", isOn: Binding(get: { item.enabled }, set: { value in Task { await store.setEnabled(item, value) } })).labelsHidden().tint(accent).disabled(!store.canEdit)
                         }.padding(18)
                         .background(GDesign.card, in: RoundedRectangle(cornerRadius: GDesign.cardRadius))
@@ -274,7 +274,7 @@ struct AlarmEditor: View {
                     Image(systemName: "xmark").font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(.white).frame(width: GDesign.controlSize, height: GDesign.controlSize)
                         .background(dangerAccent, in: Circle())
-                }.buttonStyle(GStableButtonStyle()).accessibilityLabel("Закрыть редактор").disabled(saving)
+                }.buttonStyle(GStableButtonStyle()).accessibilityLabel("Закрыть редактор").accessibilityIdentifier("g.editor.close").disabled(saving)
                 Spacer()
                 Text("Будильник").font(.title3.bold()).accessibilityAddTraits(.isHeader)
                 Spacer()
@@ -290,7 +290,7 @@ struct AlarmEditor: View {
                         .foregroundStyle(.white).frame(width: GDesign.controlSize, height: GDesign.controlSize)
                         .background(accent, in: Circle())
                         .opacity(!record.valid || saving ? 0.45 : 1)
-                }.buttonStyle(.plain).accessibilityLabel("Сохранить будильник").disabled(!record.valid || saving || !store.canEdit)
+                }.buttonStyle(.plain).accessibilityLabel("Сохранить будильник").accessibilityIdentifier("g.editor.save").disabled(!record.valid || saving || !store.canEdit)
             }.padding(.horizontal, 16).padding(.top, 8)
             ScrollView {
                 VStack(spacing: 12) {
@@ -308,7 +308,7 @@ struct AlarmEditor: View {
                         }.frame(height: 154)
                     }
                     card("Название", symbol: "pencil") {
-                        TextField("Будильник", text: $record.label).font(.headline)
+                        TextField("Будильник", text: $record.label).font(.headline).accessibilityIdentifier("g.editor.name")
                             .padding(12).background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 12))
                     }
                     card("Повтор", symbol: "repeat") {
@@ -340,8 +340,8 @@ struct AlarmEditor: View {
                         }.font(.subheadline).disabled(record.tone == nil || store.ringing != nil)
                         if toneError { Text("Не удалось воспроизвести звук").font(.caption).foregroundStyle(.orange) }
                         Divider()
-                        Toggle(isOn: $record.enabled) { Label("Включён", systemImage: "power") }
-                        Toggle(isOn: Binding(get: { record.isProtectedFromDeletion }, set: { record.deletionLocked = $0 ? true : nil })) { Label("Защита от удаления", systemImage: "lock") }
+                        Toggle(isOn: $record.enabled) { Label("Включён", systemImage: "power") }.accessibilityIdentifier("g.editor.enabled")
+                        Toggle(isOn: Binding(get: { record.isProtectedFromDeletion }, set: { record.deletionLocked = $0 ? true : nil })) { Label("Защита от удаления", systemImage: "lock") }.accessibilityIdentifier("g.editor.lock")
                         Divider()
                         Picker("Отложить", selection: $record.snooze) {
                             Text("Выключено").tag(nil as SnoozeInterval?)
@@ -363,7 +363,7 @@ struct AlarmEditor: View {
                     } label: {
                         Label("Удалить будильник", systemImage: "trash").foregroundStyle(dangerAccent)
                             .frame(maxWidth: .infinity, minHeight: 44)
-                    }.buttonStyle(.plain).disabled(saving || !store.canEdit || !session.mayDelete(draft: record))
+                    }.buttonStyle(.plain).accessibilityIdentifier("g.editor.delete").disabled(saving || !store.canEdit || !session.mayDelete(draft: record))
                         .opacity(session.mayDelete(draft: record) ? 1 : 0.42)
                 } else { Color.clear.accessibilityHidden(true).allowsHitTesting(false) }
             }.frame(height: 44).padding(.horizontal, 16)

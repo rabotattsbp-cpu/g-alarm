@@ -1,0 +1,189 @@
+import XCTest
+
+/// Native UI, actual app container and archive; no mocked AlarmKit or test-only
+/// production branches. Only disabled records are saved; never confirm a signal.
+final class GAlarmSimulatorTests: XCTestCase {
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    private func capture(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    @discardableResult
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication, upward: Bool = true,
+                        file: StaticString = #filePath, line: UInt = #line) -> Bool {
+        for _ in 0..<8 {
+            if element.exists && element.isHittable { return true }
+            let scroll = app.scrollViews.firstMatch
+            let area = scroll.exists ? scroll : app
+            let start = area.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: upward ? 0.82 : 0.25))
+            let end = area.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: upward ? 0.25 : 0.82))
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
+        let visible = element.exists && element.isHittable
+        XCTAssertTrue(visible, "Control not reachable: \(element.debugDescription)", file: file, line: line)
+        return visible
+    }
+
+    private func row(_ app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "g.home.alarm.")).firstMatch
+    }
+
+    private func waitGone(_ element: XCUIElement) {
+        let predicate = NSPredicate(format: "exists == false")
+        let expectation = XCTNSPredicateExpectation(predicate: predicate, object: element)
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 12), .completed)
+    }
+
+    private func openEditor(_ app: XCUIApplication, existing: Bool) {
+        let button = existing ? row(app) : app.buttons["g.home.add"]
+        guard reveal(button, in: app) else { return }
+        button.tap()
+        XCTAssertTrue(app.buttons["g.editor.close"].waitForExistence(timeout: 10))
+    }
+
+    private func setName(_ text: String, app: XCUIApplication) {
+        let field = app.textFields["g.editor.name"]
+        guard reveal(field, in: app, upward: false) else { return }
+        XCTAssertTrue(field.isEnabled)
+        field.tap()
+        let current = field.value as? String ?? ""
+        if !current.isEmpty {
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
+        }
+        field.typeText(text)
+        XCTAssertEqual(field.value as? String, text)
+    }
+
+    private func save(_ app: XCUIApplication) {
+        let button = app.buttons["g.editor.save"]
+        XCTAssertTrue(button.exists && button.isEnabled)
+        button.tap()
+        waitGone(app.buttons["g.editor.close"])
+    }
+
+    func testDisabledAlarmCreateEditRestartAndDelete() throws {
+        let app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.navigationBars["G Alarm"].waitForExistence(timeout: 15))
+        XCTAssertFalse(row(app).exists, "Fresh simulator must have no alarms")
+        capture("01-home-before")
+
+        openEditor(app, existing: false)
+        capture("02-editor-before")
+        let repeatButton = app.buttons["Будни"]
+        guard reveal(repeatButton, in: app) else { return }
+        repeatButton.tap()
+        XCTAssertTrue(repeatButton.isSelected)
+        let enabled = app.switches["g.editor.enabled"]
+        guard reveal(enabled, in: app) else { return }
+        XCTAssertEqual(enabled.value as? String, "1")
+        enabled.tap()
+        XCTAssertEqual(enabled.value as? String, "0", "Never schedule a real alarm from this test")
+        setName("G Simulator A", app: app)
+        save(app)
+        guard reveal(row(app), in: app) else { return }
+        capture("03-home-created")
+
+        openEditor(app, existing: true)
+        let field = app.textFields["g.editor.name"]
+        guard reveal(field, in: app) else { return }
+        XCTAssertEqual(field.value as? String, "G Simulator A")
+        let weekdays = app.buttons["Будни"]
+        guard reveal(weekdays, in: app) else { return }
+        XCTAssertTrue(weekdays.isSelected)
+        let lock = app.switches["g.editor.lock"]
+        guard reveal(lock, in: app) else { return }
+        XCTAssertEqual(app.switches["g.editor.enabled"].value as? String, "0")
+        XCTAssertEqual(lock.value as? String, "0")
+        lock.tap()
+        XCTAssertEqual(lock.value as? String, "1")
+        XCTAssertFalse(app.buttons["g.editor.delete"].isEnabled)
+        setName("G Simulator B", app: app)
+        save(app)
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.navigationBars["G Alarm"].waitForExistence(timeout: 15))
+        openEditor(app, existing: true)
+        guard reveal(field, in: app) else { return }
+        XCTAssertEqual(field.value as? String, "G Simulator B")
+        guard reveal(weekdays, in: app) else { return }
+        XCTAssertTrue(weekdays.isSelected)
+        guard reveal(lock, in: app) else { return }
+        XCTAssertEqual(lock.value as? String, "1")
+        XCTAssertEqual(app.switches["g.editor.enabled"].value as? String, "0")
+        XCTAssertFalse(app.buttons["g.editor.delete"].isEnabled)
+        capture("04-editor-after-restart-locked")
+        lock.tap()
+        // The original record is protected until a separate save succeeds.
+        XCTAssertFalse(app.buttons["g.editor.delete"].isEnabled)
+        save(app)
+        openEditor(app, existing: true)
+        let delete = app.buttons["g.editor.delete"]
+        XCTAssertTrue(delete.exists && delete.isEnabled)
+        delete.tap()
+        waitGone(app.buttons["g.editor.close"])
+        guard reveal(app.staticTexts["Нет будильников"], in: app) else { return }
+        XCTAssertFalse(row(app).exists)
+        capture("05-home-after-delete")
+        app.terminate()
+        app.launch()
+        guard reveal(app.staticTexts["Нет будильников"], in: app) else { return }
+        XCTAssertFalse(row(app).exists)
+    }
+
+    func testReadOnlyNavigationAndSettingsPersistence() throws {
+        let app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.navigationBars["G Alarm"].waitForExistence(timeout: 15))
+        for (buttonName, title, screenshot) in [
+            ("Диагностика", "Диагностика", "06-diagnostics"),
+            ("G Sleep", "G Sleep", "07-sleep"),
+            ("Команда G", "Команда G", "08-command")
+        ] {
+            let button = app.buttons[buttonName]
+            guard reveal(button, in: app) else { return }
+            XCTAssertTrue(button.isEnabled)
+            button.tap()
+            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10))
+            capture(screenshot)
+            if title == "Диагностика" {
+                XCTAssertTrue(app.staticTexts["Результат устарел. Проверьте заново."].waitForExistence(timeout: 12))
+                capture("09-diagnostics-expired")
+            }
+            // No calendar, microphone, AI or system alarm permission requests.
+            app.buttons["Закрыть"].tap()
+            XCTAssertTrue(app.navigationBars["G Alarm"].waitForExistence(timeout: 10))
+        }
+
+        let settings = app.buttons["Настройки"]
+        guard reveal(settings, in: app) else { return }
+        settings.tap()
+        XCTAssertTrue(app.navigationBars["Настройки G"].waitForExistence(timeout: 10))
+        let toggle = app.switches["g.settings.haptics"]
+        guard reveal(toggle, in: app) else { return }
+        let initial = try XCTUnwrap(toggle.value as? String)
+        XCTAssertTrue(["0", "1"].contains(initial))
+        toggle.tap()
+        let changed = initial == "1" ? "0" : "1"
+        XCTAssertEqual(toggle.value as? String, changed)
+        capture("10-settings")
+        app.buttons["Закрыть"].tap()
+        app.terminate()
+        app.launch()
+        guard reveal(settings, in: app) else { return }
+        settings.tap()
+        XCTAssertTrue(app.navigationBars["Настройки G"].waitForExistence(timeout: 10))
+        guard reveal(toggle, in: app) else { return }
+        XCTAssertEqual(toggle.value as? String, changed)
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, initial)
+        app.buttons["Закрыть"].tap()
+    }
+}

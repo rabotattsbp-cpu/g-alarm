@@ -57,3 +57,30 @@ targets:
         CURRENT_PROJECT_VERSION: '255'
         SKIP_INSTALL: YES
         APPLICATION_EXTENSION_API_ONLY: YES
+  GAlarmUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - UITests
+    dependencies:
+      - target: GAlarm
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.galarm.prototype.uitests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  GAlarm:
+    build:
+      targets:
+        GAlarm: all
+    run:
+      config: Debug
+  GAlarmSimulator:
+    build:
+      targets:
+        GAlarm: all
+        GAlarmUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - GAlarmUITests

@@ -136,3 +136,40 @@ jobs:
             build/native/run.*/build.log
           if-no-files-found: error
           retention-days: 1
+  simulator:
+    needs: [classify, core-check]
+    if: needs.classify.outputs.native == 'true' && needs.core-check.result == 'success'
+    # Standard public runner. No paid resources or downloads of additional runtimes.
+    runs-on: macos-26-intel
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install XcodeGen
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          set -euo pipefail
+          command -v xcodegen >/dev/null || brew install xcodegen
+      - name: Native iPhone Simulator UI audit
+        env:
+          G_RISK: ${{ needs.classify.outputs.risk }}
+        run: |
+          set -euo pipefail
+          passes=2
+          if [[ "$G_RISK" == critical ]]; then passes=3; fi
+          bash scripts/verify-simulator.sh "$passes"
+      - name: Save actual simulator evidence (synthetic data only)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GAlarm-simulator-${{ github.sha }}
+          path: |
+            build/simulator/run.*/evidence.txt
+            build/simulator/run.*/available-devices.json
+            build/simulator/run.*/pass-*.log
+            build/simulator/run.*/pass-*.xcresult
+            build/simulator/run.*/screenshots-*/*
+          if-no-files-found: warn
+          retention-days: 1
