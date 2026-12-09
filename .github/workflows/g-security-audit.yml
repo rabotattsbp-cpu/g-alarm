@@ -30,6 +30,8 @@ jobs:
           trap 'rm -rf "$tmp"' EXIT
           printf '[extend]\nuseDefault = true\n' > "$tmp/config.toml"
           touch "$tmp/.gitleaksignore"
+          mkdir "$tmp/reports"
+          chmod 777 "$tmp/reports"
           chmod 755 "$tmp"
           chmod 644 "$tmp/config.toml" "$tmp/.gitleaksignore"
           scan() {
@@ -37,13 +39,14 @@ jobs:
             local rc=0
             docker run --rm --network none --read-only --tmpfs /tmp \
               -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
-              -v "$GITHUB_WORKSPACE:/repo:ro" -v "$tmp:/audit:ro" \
+              -v "$GITHUB_WORKSPACE:/repo:ro" -v "$tmp:/audit:ro" -v "$tmp/reports:/reports:rw" \
               "$image" "$@" --config=/audit/config.toml --gitleaks-ignore-path=/audit \
-              --redact=100 --exit-code=42 --no-banner --max-archive-depth=2 /repo \
+              --redact=100 --report-format=json --report-path="/reports/$label.json" --exit-code=42 --no-banner --max-archive-depth=2 /repo \
               >"$tmp/$label.log" 2>&1 || rc=$?
             case "$rc" in
               0) echo "$label: PASS";;
-              42) echo "::error::$label: potential secrets found (details withheld)";;
+              42) echo "::error::$label: potential secrets found (values withheld)"
+                  python3 -c 'import json,sys; from collections import Counter; data=json.load(open(sys.argv[1])); print("Rule counts:", json.dumps(dict(Counter(str(x.get("RuleID","unknown")) for x in data))))' "$tmp/reports/$label.json" || echo "Metadata unavailable";;
               *) echo "::error::$label: scanner execution failed ($rc; details withheld)";;
             esac
             return "$rc"
