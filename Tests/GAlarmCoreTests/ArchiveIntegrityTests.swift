@@ -146,6 +146,25 @@ final class ArchiveIntegrityTests: XCTestCase {
             XCTAssertEqual(try Data(contentsOf: lock), bad)
         }
     }
+    func testDirectWriteCannotOverwriteCorruptOrEmptyArchive() throws {
+        try withArchive { url in
+            for bytes in [Data(), Data("{".utf8), Data("{\"records\":[] ,\"pending\":false}".utf8)] {
+                try bytes.write(to: url)
+                XCTAssertThrowsError(try JournalDisk.save(AlarmSnapshot(records: [AlarmRecord()]), to: url))
+                XCTAssertEqual(try Data(contentsOf: url), bytes)
+            }
+        }
+    }
+    func testDirectWriteStillAcceptsValidArchiveAndFirstCreation() throws {
+        try withArchive { url in
+            let first = AlarmSnapshot(records: [AlarmRecord(hour: 6)])
+            let second = AlarmSnapshot(records: [AlarmRecord(hour: 8)])
+            try JournalDisk.save(first, to: url)
+            XCTAssertEqual(try JournalDisk.load(from: url), first)
+            try JournalDisk.save(second, to: url)
+            XCTAssertEqual(try JournalDisk.load(from: url), second)
+        }
+    }
     func testMissingFileIsRecognized() throws {
         try withArchive { url in
             XCTAssertNil(try JournalDisk.loadIfPresent(from: url))

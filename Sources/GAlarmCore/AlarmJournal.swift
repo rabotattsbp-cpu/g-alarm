@@ -267,11 +267,13 @@ public enum JournalDisk {
         }
     }
 
-    /// Explicit unconditional write, retained for controlled callers and fixtures.
-    /// Production AlarmStore must use the compare-and-replace overload.
+    /// Controlled write retained for existing callers and fixtures. An existing
+    /// unreadable or corrupt archive must never be replaced through this overload.
+    /// Production AlarmStore must use compare-and-replace to reject stale snapshots.
     public static func save(_ snapshot: AlarmSnapshot, to url: URL) throws {
         try snapshot.validate()
         try withExclusiveArchiveLock(at: url) {
+            _ = try loadIfPresent(from: url)
             try writeUnlocked(snapshot, to: url)
             try verify(expected: snapshot, at: url)
         }

@@ -150,5 +150,10 @@ final class GStressTests: XCTestCase {
         let corrupt=Data("{".utf8);try corrupt.write(to:url)
         XCTAssertThrowsError(try JournalDisk.save(AlarmSnapshot(),replacing:nil,to:url))
         XCTAssertEqual(try Data(contentsOf:url),corrupt)
+        for _ in 0..<32 {
+            XCTAssertThrowsError(try JournalDisk.save(AlarmSnapshot(),to:url))
+            XCTAssertEqual(try Data(contentsOf:url),corrupt)
+        }
+        print("G STRESS direct-write rejection against corrupt archive: 32 attempts")
     }
 }
