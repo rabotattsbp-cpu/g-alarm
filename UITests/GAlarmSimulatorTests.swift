@@ -65,13 +65,28 @@ final class GAlarmSimulatorTests: XCTestCase {
         let field = app.textFields["g.editor.name"]
         guard reveal(field, in: app, upward: false) else { return }
         XCTAssertTrue(field.isEnabled)
-        field.tap()
-        let current = field.value as? String ?? ""
-        if !current.isEmpty {
-            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
+        // A partially clipped field can be hittable before its center is visible.
+        // Confirm the actual tap is in the editor viewport and the keyboard opens.
+        let area = scrollArea(in: app)
+        for _ in 0..<8 {
+            let frame = field.frame
+            if area.frame.intersection(app.frame).insetBy(dx: 5, dy: 8).contains(CGPoint(x: frame.midX, y: frame.midY)) { break }
+            drag(area, upward: frame.midY >= area.frame.midY)
         }
-        field.typeText(text)
-        XCTAssertEqual(field.value as? String, text)
+        let frame = field.frame
+        XCTAssertTrue(area.frame.intersection(app.frame).insetBy(dx: 5, dy: 8).contains(CGPoint(x: frame.midX, y: frame.midY)))
+        let current = field.value as? String ?? ""
+        // Tap the trailing blank area to place the caret after the short synthetic label.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.5)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "Name field did not acquire software keyboard")
+        // Retain the common prefix when renaming. The prior 13-delete sequence
+        // lost focus after deleting only one character. Perform the necessary
+        // deletion and insertion as one keyboard event sequence, never set value directly.
+        let prefix = zip(current, text).prefix(while: { $0.0 == $0.1 }).count
+        let deletion = String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count - prefix)
+        let insertion = String(text.dropFirst(prefix))
+        field.typeText(deletion + insertion)
+        XCTAssertEqual(field.value as? String, text, "Real keyboard edit must produce the exact requested name")
     }
 
     // SwiftUI can expose the whole labeled row as a Switch. Tap the actual
