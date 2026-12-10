@@ -117,12 +117,14 @@ struct GSleepView: View {
                 }
                 TimelineView(.periodic(from: .now, by: 60)) { context in
                     let confirmed = store.warning == nil && !store.archiveBlocked && !store.busy && store.ringing == nil
-                    let plan = confirmed ? UpcomingAlarm.next(in: store.records, after: context.date).flatMap {
-                        GSleepPlan.make(wake: $0.date, sleepMinutes: minutes, preparationMinutes: preparation, now: context.date)
-                    } : nil
+                    let assessment = confirmed ? GIntelligence.assess(records: store.records, sleepMinutes: minutes,
+                                                                     preparationMinutes: preparation, now: context.date) : nil
+                    let plan = assessment?.plan
                     Section("По ближайшему расписанию") {
                         if !confirmed {
                             Text("Состояние будильников не подтверждено.")
+                        } else if assessment == nil {
+                            Text("Расчёт недоступен. Проверьте расписание и настройки.")
                         } else if let plan {
                             LabeledContent("Начать подготовку") { Text(plan.bedtime, format: .dateTime.weekday(.abbreviated).hour().minute()) }
                             LabeledContent("Выключить свет") { Text(plan.lightsOut, format: .dateTime.weekday(.abbreviated).hour().minute()) }
@@ -133,8 +135,8 @@ struct GSleepView: View {
                             }
                         } else { Text("Нет доступного ближайшего будильника.") }
                     }
-                    if confirmed {
-                        let week = GSleepWeek.make(records: store.records, now: context.date)
+                    if let assessment {
+                        let week = assessment.week
                         Section("Ближайшие 7 дней") {
                             ForEach(week.days) { day in
                                 LabeledContent {
@@ -146,7 +148,7 @@ struct GSleepView: View {
                             }
                         }
                         Section("G Intelligence") {
-                            ForEach(Array(GIntelligence.hints(plan: plan, week: week, now: context.date).enumerated()), id: \.offset) { _, hint in
+                            ForEach(Array(assessment.hints.enumerated()), id: \.offset) { _, hint in
                                 switch hint {
                                 case .noAlarm: Text("Нет ближайшего сигнала для расчёта.")
                                 case .timeShort(let missing): Text("До выбранной продолжительности сна не хватает \(missing / 60) ч \(missing % 60) мин.").foregroundStyle(.orange)

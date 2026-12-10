@@ -79,7 +79,7 @@ struct CommandSheet: View {
                     Button("Проверить команду") { speech.stop(); cancelAI(); prepare() }.disabled(busy || speech.requesting)
                     if GLocalAI.available {
                         Button { askAI() } label: { Label(aiBusy ? "Анализ команды…" : "Уточнить с помощью ИИ", systemImage: "sparkles") }
-                            .disabled(busy || aiBusy || speech.listening || speech.requesting || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            .disabled(busy || aiBusy || speech.listening || speech.requesting || phase != .active || !store.canEdit || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     } else {
                         Text("Локальный ИИ недоступен для этого устройства или языка. Обычные команды работают.").font(.caption).foregroundStyle(.secondary)
                     }
@@ -88,7 +88,10 @@ struct CommandSheet: View {
                             Text("Предложение ИИ").font(.caption)
                             Text(suggestion)
                             Text("Сравните с вашей командой. ИИ может ошибиться.").font(.caption).foregroundStyle(.secondary)
-                            Button("Использовать формулировку") { input = suggestion; cancelAI() }
+                            Button("Использовать формулировку") {
+                                guard phase == .active, store.canEdit, !busy, !speech.listening, !speech.requesting else { cancelAI(); return }
+                                input = suggestion; cancelAI()
+                            }.disabled(phase != .active || !store.canEdit || busy || speech.listening || speech.requesting)
                             Button("Отклонить", role: .cancel) { cancelAI() }
                         }
                     }
@@ -156,9 +159,13 @@ struct CommandSheet: View {
             .onAppear { if !input.isEmpty { prepare() } }
             .onChange(of: speech.transcript) { _, value in if speech.listening || !value.isEmpty || speech.error != nil { input = value } }
             .onChange(of: phase) { _, value in if value == .background || (value == .inactive && speech.listening) { speech.stop(); cancelAI(); readQuery = nil; readResult = nil; readAt = nil; readStamp = nil; draftContext = nil; followup = "" } }
-            .onChange(of: phase) { _, value in if value != .active { readStamp = nil } }
-            .onChange(of: store.diagnosticRevision) { _, value in if readStamp?.revision != value { readStamp = nil } }
-            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in readStamp = nil }
+            .onChange(of: phase) { _, value in if value != .active { readStamp = nil; cancelAI() } }
+            .onChange(of: store.diagnosticRevision) { _, value in
+                if readStamp?.revision != value { readStamp = nil }
+                if aiBusy || aiProposal != nil { cancelAI() }
+            }
+            .onChange(of: store.canEdit) { _, value in if !value { cancelAI() } }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in readStamp = nil; cancelAI() }
             .task(id: readStamp) {
                 guard let observed = readStamp else { return }
                 do { try await Task.sleep(for: .seconds(observed.remaining(at: ProcessInfo.processInfo.systemUptime))) } catch { return }
@@ -175,15 +182,19 @@ struct CommandSheet: View {
         aiRevision = UUID(); aiTask?.cancel(); aiTask = nil; aiBusy = false; aiProposal = nil
     }
     private func askAI() {
+        guard phase == .active, store.canEdit, !busy, !aiBusy, !speech.listening, !speech.requesting else { return }
         cancelAI()
         preview = nil; expected = nil; original = nil; preparedInput = nil; draftContext = nil; followup = ""
-        let source = input, revision = aiRevision
+        queryUpcoming = false; readQuery = nil; readResult = nil; readAt = nil; readStamp = nil
+        let source = input, revision = aiRevision, storeRevision = store.diagnosticRevision
         aiBusy = true; message = nil
         aiTask = Task { @MainActor in
             defer { if aiRevision == revision { aiBusy = false; aiTask = nil } }
             do {
                 let suggestion = try await GLocalAI.suggest(source)
-                guard !Task.isCancelled, aiRevision == revision, input == source else { return }
+                guard !Task.isCancelled, aiRevision == revision, input == source,
+                      phase == .active, store.canEdit, store.diagnosticRevision == storeRevision,
+                      !busy, !speech.listening, !speech.requesting else { return }
                 aiProposal = suggestion
             } catch {
                 guard !Task.isCancelled, aiRevision == revision else { return }

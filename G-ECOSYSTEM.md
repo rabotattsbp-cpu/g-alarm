@@ -23,3 +23,7 @@ GProfile is a bounded, versioned, validated portable settings file. Only explici
 
 ## Shared schedule projection
 GScheduleProjection centralizes next, per-day and seven-day calculations without scheduling side effects. The weekly path advances each record by occurrences, skips unused days and handles one-shots once. G Sleep uses one timeline. Release preflight is intentionally distinct from device verification.
+
+## G Intelligence 2.0 — local verified advisory snapshot and model proposal guard
+- Existing G Sleep view now uses one validated read-only assessment for plan, week and hints. Distinguishes unavailable observations from no enabled alarm; invalid preferences, aliases and unprojectable records fail closed. No health data, history, learning, scheduling or network. Existing layout and confirmation boundary remain.
+- Local model proposals reject oversized, multiline or control-character input/output before trimming. If the deterministic parser understands the original intent, the model must preserve it exactly. Unrecognized input still yields only a manually reviewed suggestion, not proof of intent. Requests are cancelled or discarded on lifecycle, alarm state/revision, time or command changes; no permission or scheduling authority added. Actual FoundationModels availability and behavior require device QA.

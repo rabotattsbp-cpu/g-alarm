@@ -8,8 +8,8 @@ import FoundationModels
     }
     static func suggest(_ input: String) async throws -> String {
         guard available else { throw GAIError.unavailable }
-        guard !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              input.utf8.count <= 512 else { throw GAIError.invalid }
+        do { try GAIProposal.validateInput(input) }
+        catch { throw GAIError.invalid }
         let session = LanguageModelSession(instructions: """
             Convert the user's Russian alarm request into exactly one short Russian command.
             Output only a command, without explanation or markup.
@@ -22,7 +22,7 @@ import FoundationModels
             """)
         let answer = try await session.respond(to: input)
         try Task.checkCancellation()
-        return try GAIProposal.validate(answer.content)
+        return try GAIProposal.validate(answer.content, source: input)
     }
     enum GAIError: LocalizedError {
         case unavailable, invalid
