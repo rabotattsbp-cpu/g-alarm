@@ -59,14 +59,28 @@ for i in $(seq 1 "$passes"); do
   fi
   action=test
   if [[ "$i" != 1 ]]; then action=test-without-building; fi
+  # Preserve failed result bundles and their screenshot attachments before
+  # propagating the original xcodebuild failure. No successful result is forged.
+  test_status=0
   xcodebuild "$action" -project GAlarm.xcodeproj -scheme GAlarmSimulator \
     -destination "id=$udid" -derivedDataPath "$run/DerivedData" \
     -resultBundlePath "$run/pass-$i.xcresult" -parallel-testing-enabled NO \
     -test-timeouts-enabled YES -default-test-execution-time-allowance 300 \
     -maximum-test-execution-time-allowance 600 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
-    2>&1 | tee "$run/pass-$i.log"
+    2>&1 | tee "$run/pass-$i.log" || test_status=$?
+  export_status=0
   mkdir -p "$run/screenshots-$i"
-  xcrun xcresulttool export attachments --path "$run/pass-$i.xcresult" --output-path "$run/screenshots-$i"
+  if [[ -d "$run/pass-$i.xcresult" ]]; then
+    xcrun xcresulttool export attachments --path "$run/pass-$i.xcresult" --output-path "$run/screenshots-$i" || export_status=$?
+  else
+    echo "Missing XCTest result bundle" >&2
+    export_status=1
+  fi
+  if [[ "$test_status" != 0 ]]; then
+    printf 'pass_%s=failure; test_exit=%s; export_exit=%s\n' "$i" "$test_status" "$export_status" >> "$run/evidence.txt"
+    exit "$test_status"
+  fi
+  [[ "$export_status" == 0 ]] || exit "$export_status"
   # Check actual results and images, never merely a successful build or an empty artifact.
   python3 - "$run/pass-$i.log" "$run/screenshots-$i" <<'PY'
 import sys

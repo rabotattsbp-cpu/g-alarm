@@ -60,6 +60,34 @@ final class GAlarmSimulatorTests: XCTestCase {
         XCTAssertEqual(field.value as? String, text)
     }
 
+    // SwiftUI can expose the whole labeled row as a Switch. Tap the actual
+    // trailing control rather than the row center, and observe the resulting
+    // accessibility value. No repeated taps or bypass of the assertion.
+    private func setSwitch(_ element: XCUIElement, to expected: String,
+                           in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(["0", "1"].contains(expected), file: file, line: line)
+        guard reveal(element, in: app, file: file, line: line) else { return }
+        XCTAssertTrue(element.isEnabled, file: file, line: line)
+        XCTAssertEqual(element.value as? String, expected == "1" ? "0" : "1",
+                       "Unexpected starting switch state", file: file, line: line)
+        let frame = element.frame
+        XCTAssertTrue(frame.width > 0 && frame.height > 0, file: file, line: line)
+        // If XCUI reports only the actual switch, use its center; otherwise
+        // target the trailing 25 points of the Russian/LTR labeled row.
+        let dx = frame.width > 70 ? 1 - 25 / frame.width : 0.5
+        let hit = CGPoint(x: frame.minX + frame.width * dx, y: frame.midY)
+        XCTAssertTrue(app.frame.contains(hit), "Switch target outside screen", file: file, line: line)
+        let scroll = app.scrollViews.firstMatch
+        if scroll.exists {
+            XCTAssertTrue(scroll.frame.contains(hit), "Switch target outside scroll viewport", file: file, line: line)
+        }
+        element.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: 0.5)).tap()
+        let observation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", expected), object: element)
+        XCTAssertEqual(XCTWaiter.wait(for: [observation], timeout: 10), .completed,
+                       "Switch did not change after a single tap", file: file, line: line)
+        XCTAssertEqual(element.value as? String, expected, file: file, line: line)
+    }
+
     private func save(_ app: XCUIApplication) {
         let button = app.buttons["g.editor.save"]
         XCTAssertTrue(button.exists && button.isEnabled)
@@ -83,7 +111,7 @@ final class GAlarmSimulatorTests: XCTestCase {
         let enabled = app.switches["g.editor.enabled"]
         guard reveal(enabled, in: app) else { return }
         XCTAssertEqual(enabled.value as? String, "1")
-        enabled.tap()
+        setSwitch(enabled, to: "0", in: app)
         XCTAssertEqual(enabled.value as? String, "0", "Never schedule a real alarm from this test")
         setName("G Simulator A", app: app)
         save(app)
@@ -101,7 +129,7 @@ final class GAlarmSimulatorTests: XCTestCase {
         guard reveal(lock, in: app) else { return }
         XCTAssertEqual(app.switches["g.editor.enabled"].value as? String, "0")
         XCTAssertEqual(lock.value as? String, "0")
-        lock.tap()
+        setSwitch(lock, to: "1", in: app)
         XCTAssertEqual(lock.value as? String, "1")
         XCTAssertFalse(app.buttons["g.editor.delete"].isEnabled)
         setName("G Simulator B", app: app)
@@ -120,7 +148,8 @@ final class GAlarmSimulatorTests: XCTestCase {
         XCTAssertEqual(app.switches["g.editor.enabled"].value as? String, "0")
         XCTAssertFalse(app.buttons["g.editor.delete"].isEnabled)
         capture("04-editor-after-restart-locked")
-        lock.tap()
+        setSwitch(lock, to: "0", in: app)
+        XCTAssertEqual(lock.value as? String, "0")
         // The original record is protected until a separate save succeeds.
         XCTAssertFalse(app.buttons["g.editor.delete"].isEnabled)
         save(app)
@@ -170,8 +199,8 @@ final class GAlarmSimulatorTests: XCTestCase {
         guard reveal(toggle, in: app) else { return }
         let initial = try XCTUnwrap(toggle.value as? String)
         XCTAssertTrue(["0", "1"].contains(initial))
-        toggle.tap()
         let changed = initial == "1" ? "0" : "1"
+        setSwitch(toggle, to: changed, in: app)
         XCTAssertEqual(toggle.value as? String, changed)
         capture("10-settings")
         app.buttons["Закрыть"].tap()
@@ -182,7 +211,7 @@ final class GAlarmSimulatorTests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Настройки G"].waitForExistence(timeout: 10))
         guard reveal(toggle, in: app) else { return }
         XCTAssertEqual(toggle.value as? String, changed)
-        toggle.tap()
+        setSwitch(toggle, to: initial, in: app)
         XCTAssertEqual(toggle.value as? String, initial)
         app.buttons["Закрыть"].tap()
     }
