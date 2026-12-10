@@ -9,8 +9,9 @@ public struct GCoreDraftContext: Equatable, Sendable {
         self.command = command; self.preparedAt = preparedAt
     }
     public func refine(_ raw: String, now: Date) throws -> AlarmCommand {
-        guard now >= preparedAt, now.timeIntervalSince(preparedAt) <= 300,
-              raw.utf8.count <= 256, !raw.contains("\n"), !raw.contains("\r") else { throw AlarmCommand.Failure.unsupported }
+        guard now >= preparedAt, now.timeIntervalSince(preparedAt) <= 300 else { throw AlarmCommand.Failure.unsupported }
+        do { try GCoreRequest.validateRawText(raw, limit: 256) }
+        catch { throw AlarmCommand.Failure.unsupported }
         let text = raw.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
             .trimmingCharacters(in: CharacterSet(charactersIn: ".!?"))
             .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)

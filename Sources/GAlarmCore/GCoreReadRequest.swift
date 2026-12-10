@@ -49,10 +49,16 @@ public enum GCoreReadEngine {
               (try? AlarmSnapshot(records: records).validate()) != nil else {
             return .unavailable(.unstable)
         }
-        let next = UpcomingAlarm.next(in: records, after: now, calendar: calendar)
         switch request.query {
-        case .alarmSummary: return .alarmSummary(saved: records.count, enabled: diagnostics.enabled, next: next)
-        case .sleepPlan: return .sleep(next.flatMap { GSleepPlan.make(wake: $0.date, sleepMinutes: sleepMinutes, preparationMinutes: preparationMinutes, now: now) })
+        case .alarmSummary:
+            guard GTimeEngine.supports(now) else { return .unavailable(.unstable) }
+            let next = UpcomingAlarm.next(in: records, after: now, calendar: calendar)
+            guard diagnostics.enabled == 0 || next != nil else { return .unavailable(.unstable) }
+            return .alarmSummary(saved: records.count, enabled: diagnostics.enabled, next: next)
+        case .sleepPlan:
+            guard let report = GIntelligence.assess(records: records, sleepMinutes: sleepMinutes,
+                                                    preparationMinutes: preparationMinutes, now: now, calendar: calendar) else { return .unavailable(.unstable) }
+            return .sleep(report.plan)
         case .diagnostics: return .diagnostics(diagnostics)
         }
     }

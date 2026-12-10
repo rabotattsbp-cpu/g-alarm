@@ -82,4 +82,35 @@ final class GIntelligenceTests: XCTestCase {
         for i in 0..<32 { XCTAssertNotNil(report(original, at: now.addingTimeInterval(Double(i * 60)))) }
         XCTAssertEqual(original, saved)
     }
+
+    func testAllCommandRoutesRejectRawSeparators() {
+        for raw in ["выключи\nбудильник на 07:30", "перенеси будильник с 07:30\u{2028}на 08:00", "когда\tследующий будильник", "проверь будильники\r", "\nбудильник на 07:30", "будильник на 07:30\u{0000}"] {
+            XCTAssertThrowsError(try GCoreRequest(text: raw).interpret(), raw)
+        }
+        XCTAssertThrowsError(try AlarmCommand.parse("будильник на 07:30\u{2028}по будням"))
+        let context = GCoreDraftContext(command: .init(hour: 7), preparedAt: now)
+        XCTAssertThrowsError(try context.refine("по\u{2028}будням", now: now))
+    }
+    func testProposalReviewExactBindingAndExpiry() throws {
+        let id = UUID(), source = "будильник на 07:30"
+        let review = try GAIProposal.Review(text: source, source: source, requestID: id, storeRevision: 7, createdAt: now, uptime: 100)
+        XCTAssertTrue(review.isCurrent(source: source, requestID: id, storeRevision: 7, now: now, uptime: 100))
+        XCTAssertFalse(review.isCurrent(source: source + " ", requestID: id, storeRevision: 7, now: now, uptime: 100))
+        XCTAssertFalse(review.isCurrent(source: source, requestID: UUID(), storeRevision: 7, now: now, uptime: 100))
+        XCTAssertFalse(review.isCurrent(source: source, requestID: id, storeRevision: 8, now: now, uptime: 100))
+        XCTAssertFalse(review.isCurrent(source: source, requestID: id, storeRevision: 7, now: now.addingTimeInterval(-1), uptime: 101))
+        XCTAssertFalse(review.isCurrent(source: source, requestID: id, storeRevision: 7, now: now, uptime: 99))
+        XCTAssertFalse(review.isCurrent(source: source, requestID: id, storeRevision: 7, now: now, uptime: 400))
+        XCTAssertFalse(review.isCurrent(source: source, requestID: id, storeRevision: 7, now: now.addingTimeInterval(300), uptime: 101))
+        XCTAssertFalse(review.isCurrent(source: source, requestID: id, storeRevision: 7, now: now, uptime: .nan))
+        XCTAssertThrowsError(try GAIProposal.Review(text: source, source: source, requestID: id, storeRevision: 7, createdAt: now, uptime: .infinity))
+    }
+    func testReadSleepMatchesAssessmentAndRejectsBadPreferences() throws {
+        let records = [AlarmRecord(hour: 7, enabled: true)]
+        let ids = Set(records.map(\.id))
+        let diagnostics = AlarmDiagnostics.inspect(snapshot: AlarmSnapshot(records: records), archiveOK: true, busy: false, authorized: true, first: ids, second: ids, activitiesEnabled: true, now: now)
+        let request = GCoreReadRequest(query: .sleepPlan)
+        XCTAssertEqual(try GCoreReadEngine.respond(to: request, records: records, diagnostics: diagnostics, sleepMinutes: 480, preparationMinutes: 15, now: now, calendar: calendar), .sleep(report(records)?.plan))
+        XCTAssertEqual(try GCoreReadEngine.respond(to: request, records: records, diagnostics: diagnostics, sleepMinutes: 0, preparationMinutes: 15, now: now, calendar: calendar), .unavailable(.unstable))
+    }
 }

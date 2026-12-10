@@ -33,7 +33,8 @@ public struct AlarmCommand: Codable, Equatable, Sendable {
         return record
     }
     public static func parse(_ raw: String) throws -> Self {
-        guard raw.utf8.count <= 512, !raw.contains("\n"), !raw.contains("\r") else { throw Failure.unsupported }
+        do { try GCoreRequest.validateRawText(raw) }
+        catch { throw Failure.unsupported }
         var cleaned = raw.lowercased().trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression).trimmingCharacters(in: CharacterSet(charactersIn: ".!"))
         // Remove the explicit one-shot suffix before spoken-minute normalization: "один" is otherwise read as 01.
         let explicitOnce = cleaned.hasSuffix(" один раз") || cleaned.hasSuffix(" однократно")

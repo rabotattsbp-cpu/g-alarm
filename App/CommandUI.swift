@@ -59,7 +59,7 @@ struct CommandSheet: View {
     @State private var readAt: Date?
     @State private var readStamp: GGuardian.ObservationStamp?
     @State private var original: AlarmRecord?
-    @State private var aiProposal: String?
+    @State private var aiProposal: GAIProposal.Review?
     @State private var aiBusy = false
     @State private var aiTask: Task<Void, Never>?
     @State private var aiRevision = UUID()
@@ -71,7 +71,7 @@ struct CommandSheet: View {
                 Section("Команда") {
                     TextField("Будильник на 07:30 по будням", text: $input, axis: .vertical).onChange(of: input) { _,_ in preview = nil; expected = nil; original = nil; message = nil; queryUpcoming = false; readQuery = nil; readResult = nil; readAt = nil; readStamp = nil; draftID = UUID(); draftContext = nil; followup = ""; cancelAI() }.disabled(busy)
                     Text("Можно диктовать: «Джи, разбуди меня в семь тридцать по будням» или «Когда следующий будильник?». Установка только после подтверждения.").font(.caption).foregroundStyle(.secondary)
-                    Button { if speech.listening { speech.stop() } else { Task { await speech.start() } } } label: {
+                    Button { cancelAI(); if speech.listening { speech.stop() } else { Task { await speech.start() } } } label: {
                         Label(speech.listening ? "Остановить запись" : "Сказать команду", systemImage: speech.listening ? "stop.circle.fill" : "mic.fill")
                     }.disabled(busy || speech.requesting || store.ringing != nil)
                     if let error = speech.error { Text(error).font(.caption).foregroundStyle(.secondary) }
@@ -86,11 +86,17 @@ struct CommandSheet: View {
                     if let suggestion = aiProposal {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Предложение ИИ").font(.caption)
-                            Text(suggestion)
+                            Text(suggestion.text)
                             Text("Сравните с вашей командой. ИИ может ошибиться.").font(.caption).foregroundStyle(.secondary)
                             Button("Использовать формулировку") {
-                                guard phase == .active, store.canEdit, !busy, !speech.listening, !speech.requesting else { cancelAI(); return }
-                                input = suggestion; cancelAI()
+                                guard phase == .active, store.canEdit, !busy, !speech.listening, !speech.requesting,
+                                      aiProposal == suggestion,
+                                      suggestion.isCurrent(source: input, requestID: aiRevision,
+                                                           storeRevision: store.diagnosticRevision,
+                                                           now: Date(), uptime: ProcessInfo.processInfo.systemUptime) else {
+                                    cancelAI(); message = "Предложение устарело. Уточните команду заново."; return
+                                }
+                                input = suggestion.text; cancelAI()
                             }.disabled(phase != .active || !store.canEdit || busy || speech.listening || speech.requesting)
                             Button("Отклонить", role: .cancel) { cancelAI() }
                         }
@@ -195,7 +201,9 @@ struct CommandSheet: View {
                 guard !Task.isCancelled, aiRevision == revision, input == source,
                       phase == .active, store.canEdit, store.diagnosticRevision == storeRevision,
                       !busy, !speech.listening, !speech.requesting else { return }
-                aiProposal = suggestion
+                aiProposal = try GAIProposal.Review(text: suggestion, source: source, requestID: revision,
+                                                      storeRevision: storeRevision, createdAt: Date(),
+                                                      uptime: ProcessInfo.processInfo.systemUptime)
             } catch {
                 guard !Task.isCancelled, aiRevision == revision else { return }
                 message = "ИИ не смог уточнить команду. Используйте обычный ввод."
