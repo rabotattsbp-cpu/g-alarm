@@ -47,7 +47,7 @@ trap cleanup EXIT
 printf 'commit=%s\nruntime=%s\ndevice_type=%s\nphysical_device=false\nreal_alarm_delivery_tested=false\n' "$(git rev-parse HEAD)" "$runtime" "$kind" > "$run/evidence.txt"
 xcrun simctl boot "$udid"
 xcrun simctl bootstatus "$udid" -b
-xcrun simctl status_bar "$udid" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100
+xcrun simctl status_bar "$udid" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100
 xcodegen generate
 # Keep existing device scheme independent. Only build simulator tests here.
 passes="${1:-3}"
