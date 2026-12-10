@@ -5,7 +5,9 @@ public enum GAlarmRoute: String, Equatable, Sendable {
     case home, new, command
     public var url: URL? { URL(string: "galarm://" + rawValue) }
     public static func acceptsCommand(_ text: String) -> Bool {
-        text.utf8.count <= 512 && !text.contains("\n") && !text.contains("\r")
+        // An empty string explicitly opens the voice-command sheet without a draft.
+        if text.isEmpty { return true }
+        return (try? GCoreRequest.validateRawText(text)) != nil
     }
     public init?(url: URL) {
         guard url.scheme == "galarm", let host = url.host,

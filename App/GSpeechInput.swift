@@ -66,7 +66,11 @@ import UIKit
                         }
                         self.transcript = value
                     }
-                    if final || failed { if failed && self.transcript.isEmpty { self.error = "Команда не распознана." }; self.stop() }
+                    if failed {
+                        // A failed recognizer may return a syntactically valid but truncated prefix.
+                        self.error = "Команда не распознана полностью. Повторите или введите текст."
+                        self.transcript = ""; self.stop()
+                    } else if final { self.stop() }
                 }
             }
             deadline = Task { [weak self] in

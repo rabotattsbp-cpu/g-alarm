@@ -71,7 +71,18 @@ struct CommandSheet: View {
                 Section("Команда") {
                     TextField("Будильник на 07:30 по будням", text: $input, axis: .vertical).onChange(of: input) { _,_ in preview = nil; expected = nil; original = nil; message = nil; queryUpcoming = false; readQuery = nil; readResult = nil; readAt = nil; readStamp = nil; draftID = UUID(); draftContext = nil; followup = ""; cancelAI() }.disabled(busy)
                     Text("Можно диктовать: «Джи, разбуди меня в семь тридцать по будням» или «Когда следующий будильник?». Установка только после подтверждения.").font(.caption).foregroundStyle(.secondary)
-                    Button { cancelAI(); if speech.listening { speech.stop() } else { Task { await speech.start() } } } label: {
+                    Button {
+                        cancelAI()
+                        if speech.listening { speech.stop() }
+                        else {
+                            // A new voice request must not inherit an older prepared alarm.
+                            input = ""; preview = nil; expected = nil; original = nil
+                            preparedInput = nil; draftContext = nil; followup = ""; draftID = UUID()
+                            queryUpcoming = false; readQuery = nil; readResult = nil; readAt = nil; readStamp = nil
+                            message = nil
+                            Task { await speech.start() }
+                        }
+                    } label: {
                         Label(speech.listening ? "Остановить запись" : "Сказать команду", systemImage: speech.listening ? "stop.circle.fill" : "mic.fill")
                     }.disabled(busy || speech.requesting || store.ringing != nil)
                     if let error = speech.error { Text(error).font(.caption).foregroundStyle(.secondary) }

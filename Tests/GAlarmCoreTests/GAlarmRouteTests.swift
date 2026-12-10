@@ -18,6 +18,9 @@ final class GAlarmRouteTests: XCTestCase {
         XCTAssertTrue(GAlarmRoute.acceptsCommand(String(repeating:"я",count:256)))
         XCTAssertFalse(GAlarmRoute.acceptsCommand(String(repeating:"я",count:257)))
         XCTAssertFalse(GAlarmRoute.acceptsCommand("a\nb"))
+        for raw in [" ", "a\tb", "a\u{2028}b", "a\u{0000}b", "a\r"] {
+            XCTAssertFalse(GAlarmRoute.acceptsCommand(raw), raw)
+        }
     }
     func testPresentationGate() {
         for editor in [false,true] { for command in [false,true] { for ringing in [false,true] { for editable in [false,true] {
