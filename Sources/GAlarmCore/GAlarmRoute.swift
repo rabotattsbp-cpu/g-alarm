@@ -7,7 +7,15 @@ public enum GAlarmRoute: String, Equatable, Sendable {
     public static func acceptsCommand(_ text: String) -> Bool {
         // An empty string explicitly opens the voice-command sheet without a draft.
         if text.isEmpty { return true }
-        return (try? GCoreRequest.validateRawText(text)) != nil
+        return isValidRawCommand(text)
+    }
+    // This file is compiled independently into the Live Activity extension.
+    // Keep this shared predicate Foundation-only, with no app/core parser dependency.
+    static func isValidRawCommand(_ text: String, limit: Int = 512) -> Bool {
+        text.utf8.count <= limit
+            && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && text.rangeOfCharacter(from: .newlines) == nil
+            && text.rangeOfCharacter(from: .controlCharacters) == nil
     }
     public init?(url: URL) {
         guard url.scheme == "galarm", let host = url.host,

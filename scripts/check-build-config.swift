@@ -29,4 +29,13 @@ let package = try read("Package.swift")
 require(package.contains(".macOS(.v14)"),"macOS core crypto test deployment target missing")
 require(!config.contains("UIBackgroundModes") && !config.contains("NSAllowsArbitraryLoads") && !config.contains("NSLocationWhenInUseUsageDescription") && !config.contains("NSLocationAlways"),"unexpected background mode, insecure transport or location permission")
 require(version.hasPrefix("0."),"1.0 release blocked pending documented physical iPhone QA and explicit release approval")
+// The widget compiles this single shared file, not the whole core module.
+let routeCheck = Process()
+routeCheck.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+routeCheck.arguments = ["swiftc", "-typecheck", "Sources/GAlarmCore/GAlarmRoute.swift"]
+try routeCheck.run()
+routeCheck.waitUntilExit()
+require(routeCheck.terminationReason == .exit && routeCheck.terminationStatus == 0,
+        "shared route must typecheck independently of app/core parser")
+print("Standalone shared route typecheck passed")
 print("BUILD CONFIG VERIFIED: \(version) (\(builds[0])); pre-release only; device QA NOT VERIFIED")

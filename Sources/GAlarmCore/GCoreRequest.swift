@@ -10,9 +10,7 @@ public struct GCoreRequest: Codable, Equatable, Sendable {
     // Validate the original text, not the normalized interpretation.
     static func validateRawText(_ raw: String, limit: Int = 512) throws {
         guard raw.utf8.count <= limit else { throw Failure.tooLong }
-        guard !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              raw.rangeOfCharacter(from: .newlines) == nil,
-              raw.rangeOfCharacter(from: .controlCharacters) == nil else { throw Failure.unsupported }
+        guard GAlarmRoute.isValidRawCommand(raw, limit: limit) else { throw Failure.unsupported }
     }
     public func interpret() throws -> Intent {
         guard version == 1, action == "alarm.prepare" else { throw Failure.unsupported }
