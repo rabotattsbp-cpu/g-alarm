@@ -352,7 +352,7 @@ struct AlarmEditor: View {
                         Text(ActivityAuthorizationInfo().areActivitiesEnabled ? "Системный отсчёт на Dynamic Island и экране блокировки." : "Live Activities отключены. Разрешите их или выключите отсчёт.").font(.caption).foregroundStyle(ActivityAuthorizationInfo().areActivitiesEnabled ? Color.secondary : Color.orange)
                     }
                 }.padding(.horizontal, 16).padding(.bottom, 4)
-            }.scrollIndicators(.hidden).disabled(saving)
+            }.scrollIndicators(.hidden).accessibilityIdentifier("g.editor.scroll").disabled(saving)
             // Reserved footer for both modes: the delete control never changes the card geometry.
             Group {
                 if session.isExisting {

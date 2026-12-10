@@ -83,16 +83,32 @@ for i in $(seq 1 "$passes"); do
   [[ "$export_status" == 0 ]] || exit "$export_status"
   # Check actual results and images, never merely a successful build or an empty artifact.
   python3 - "$run/pass-$i.log" "$run/screenshots-$i" <<'PY'
-import sys
+import sys, json
 from pathlib import Path
 log = Path(sys.argv[1]).read_text(errors="replace")
 for name in ("testDisabledAlarmCreateEditRestartAndDelete", "testReadOnlyNavigationAndSettingsPersistence"):
     if not any(name in line and "passed" in line for line in log.splitlines()):
         sys.exit("Missing passed UI test: " + name)
-images = [p for p in Path(sys.argv[2]).rglob("*.png") if p.stat().st_size > 1000]
-if len(images) < 10:
-    sys.exit("Expected at least ten real screenshot attachments; found " + str(len(images)))
-print("G SIMULATOR: two UI journeys passed; screenshot attachments=" + str(len(images)))
+root = Path(sys.argv[2])
+manifest = json.loads((root / "manifest.json").read_text())
+expected = {"01-home-before", "02-editor-before", "03-home-created",
+            "04-editor-after-restart-locked", "05-home-after-delete", "06-diagnostics",
+            "07-sleep", "08-command", "09-diagnostics-expired", "10-settings",
+            "11-protection-before", "12-protection-after"}
+found = set()
+for test in manifest:
+    for attachment in test["attachments"]:
+        name = attachment["suggestedHumanReadableName"].split("_", 1)[0]
+        if name not in expected:
+            continue
+        p = root / attachment["exportedFileName"]
+        if p.is_file() and p.suffix.lower() == ".png" and p.stat().st_size > 1000:
+            with p.open("rb") as image:
+                if image.read(8) == b"\x89PNG\r\n\x1a\n":
+                    found.add(name)
+if found != expected:
+    sys.exit("Missing named real screenshot attachments: " + str(sorted(expected - found)))
+print("G SIMULATOR: two UI journeys passed; named screenshot attachments=" + str(len(found)))
 PY
   printf 'pass_%s=success\n' "$i" >> "$run/evidence.txt"
 done

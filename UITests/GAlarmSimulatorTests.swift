@@ -14,16 +14,30 @@ final class GAlarmSimulatorTests: XCTestCase {
         add(shot)
     }
 
+    // The editor is a sheet above a scrolling home screen. Never drive the
+    // background scroll view while the editor is presented.
+    private func scrollArea(in app: XCUIApplication) -> XCUIElement {
+        if app.buttons["g.editor.close"].exists {
+            return app.scrollViews["g.editor.scroll"]
+        }
+        let scroll = app.scrollViews.firstMatch
+        return scroll.exists ? scroll : app
+    }
+
+    private func drag(_ area: XCUIElement, upward: Bool) {
+        let start = area.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: upward ? 0.78 : 0.32))
+        let end = area.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: upward ? 0.32 : 0.78))
+        start.press(forDuration: 0.05, thenDragTo: end)
+    }
+
     @discardableResult
     private func reveal(_ element: XCUIElement, in app: XCUIApplication, upward: Bool = true,
                         file: StaticString = #filePath, line: UInt = #line) -> Bool {
         for _ in 0..<8 {
             if element.exists && element.isHittable { return true }
-            let scroll = app.scrollViews.firstMatch
-            let area = scroll.exists ? scroll : app
-            let start = area.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: upward ? 0.82 : 0.25))
-            let end = area.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: upward ? 0.25 : 0.82))
-            start.press(forDuration: 0.05, thenDragTo: end)
+            let area = scrollArea(in: app)
+            guard area.exists else { break }
+            drag(area, upward: upward)
         }
         let visible = element.exists && element.isHittable
         XCTAssertTrue(visible, "Control not reachable: \(element.debugDescription)", file: file, line: line)
@@ -66,29 +80,58 @@ final class GAlarmSimulatorTests: XCTestCase {
     private func setSwitch(_ element: XCUIElement, to expected: String,
                            in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(["0", "1"].contains(expected), file: file, line: line)
-        guard reveal(element, in: app, file: file, line: line) else { return }
+        var target: CGVector?
+        // isHittable alone allows partially exposed rows; require the actual
+        // trailing switch coordinate to be inside the active viewport.
+        for attempt in 0...8 {
+            let area = scrollArea(in: app)
+            guard area.exists else { break }
+            let viewport = area.frame.intersection(app.frame).insetBy(dx: 5, dy: 8)
+            guard !viewport.isNull, viewport.width > 0, viewport.height > 0 else { break }
+            var upward = true
+            if element.exists {
+                let frame = element.frame
+                if frame.width > 0 && frame.height > 0 {
+                    let dx = frame.width > 70 ? 1 - 25 / frame.width : 0.5
+                    let hit = CGPoint(x: frame.minX + frame.width * dx, y: frame.midY)
+                    print("G SIMULATOR switch geometry: attempt=\(attempt) id=\(element.identifier) frame=\(frame) viewport=\(viewport) hit=\(hit)")
+                    if element.isHittable && viewport.contains(hit) {
+                        target = CGVector(dx: dx, dy: 0.5)
+                        break
+                    }
+                    upward = hit.y >= viewport.midY
+                }
+            }
+            if attempt < 8 { drag(area, upward: upward) }
+        }
+        guard let target else {
+            capture("switch-not-visible")
+            XCTFail("Switch target not reachable in active scroll viewport: \(element.debugDescription)", file: file, line: line)
+            return
+        }
         XCTAssertTrue(element.isEnabled, file: file, line: line)
         XCTAssertEqual(element.value as? String, expected == "1" ? "0" : "1",
                        "Unexpected starting switch state", file: file, line: line)
         let frame = element.frame
         XCTAssertTrue(frame.width > 0 && frame.height > 0, file: file, line: line)
-        // If XCUI reports only the actual switch, use its center; otherwise
-        // target the trailing 25 points of the Russian/LTR labeled row.
-        let dx = frame.width > 70 ? 1 - 25 / frame.width : 0.5
-        let hit = CGPoint(x: frame.minX + frame.width * dx, y: frame.midY)
+        let hit = CGPoint(x: frame.minX + frame.width * target.dx, y: frame.midY)
+        let area = scrollArea(in: app)
+        XCTAssertTrue(area.exists, file: file, line: line)
         XCTAssertTrue(app.frame.contains(hit), "Switch target outside screen", file: file, line: line)
-        let scroll = app.scrollViews.firstMatch
-        if scroll.exists {
-            XCTAssertTrue(scroll.frame.contains(hit), "Switch target outside scroll viewport", file: file, line: line)
-        }
-        element.coordinate(withNormalizedOffset: CGVector(dx: dx, dy: 0.5)).tap()
+        XCTAssertTrue(area.frame.intersection(app.frame).insetBy(dx: 5, dy: 8).contains(hit),
+                      "Switch target moved outside active viewport", file: file, line: line)
+        if element.identifier == "g.editor.lock" && expected == "1" { capture("11-protection-before") }
+        element.coordinate(withNormalizedOffset: target).tap()
         let observation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", expected), object: element)
         XCTAssertEqual(XCTWaiter.wait(for: [observation], timeout: 10), .completed,
                        "Switch did not change after a single tap", file: file, line: line)
         XCTAssertEqual(element.value as? String, expected, file: file, line: line)
+        if element.identifier == "g.editor.lock" && expected == "1" { capture("12-protection-after") }
     }
 
     private func save(_ app: XCUIApplication) {
+        // Recheck immediately before every save; never schedule an enabled alarm.
+        XCTAssertEqual(app.switches["g.editor.enabled"].value as? String, "0")
         let button = app.buttons["g.editor.save"]
         XCTAssertTrue(button.exists && button.isEnabled)
         button.tap()
