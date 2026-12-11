@@ -89,6 +89,20 @@ final class GBridgeTests: XCTestCase {
         }
     }
 
+    func testHandoffExpiresWithoutClockRollbackOrReplayWindowExtension() throws {
+        let request = GBridge.Request(query: .diagnostics)
+        let handoff = try GBridge.Handoff(request: request, createdAt: now, uptime: 100)
+        XCTAssertEqual(handoff.request, request)
+        XCTAssertTrue(handoff.isCurrent(now: now, uptime: 100))
+        XCTAssertTrue(handoff.isCurrent(now: now.addingTimeInterval(29), uptime: 129))
+        XCTAssertFalse(handoff.isCurrent(now: now.addingTimeInterval(30), uptime: 101))
+        XCTAssertFalse(handoff.isCurrent(now: now.addingTimeInterval(1), uptime: 130))
+        XCTAssertFalse(handoff.isCurrent(now: now.addingTimeInterval(-1), uptime: 101))
+        XCTAssertFalse(handoff.isCurrent(now: now, uptime: 99))
+        XCTAssertFalse(handoff.isCurrent(now: now, uptime: .nan))
+        XCTAssertThrowsError(try GBridge.Handoff(request: request, createdAt: now, uptime: .infinity))
+        XCTAssertThrowsError(try GBridge.Handoff(request: request, createdAt: Date(timeIntervalSince1970: .infinity), uptime: 100))
+    }
     func testStressBoundedInvalidRequests() throws {
         for index in 0..<1000 {
             let raw = "{\"version\":1,\"destination\":\"GAlarm\",\"operation\":\"write\",\"query\":\"alarmSummary\",\"index\":\(index)}"

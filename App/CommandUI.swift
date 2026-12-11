@@ -5,22 +5,35 @@ import UIKit
 
 @MainActor final class CommandRouter: ObservableObject {
     static let shared = CommandRouter()
-    struct Request: Identifiable { let id = UUID(); let text: String }
+    struct Request: Identifiable {
+        enum Payload { case command(String), bridge(GBridge.Handoff) }
+        let id = UUID()
+        let payload: Payload
+    }
     // Inbox only. HomeView owns actual presentation and never replaces an open editor.
     @Published private(set) var incoming: Request?
     func open(_ text: String = "") {
-        guard incoming == nil, GAlarmRoute.acceptsCommand(text) else { return }
-        incoming = Request(text: text)
+        guard GAlarmRoute.acceptsCommand(text) else { return }
+        discardExpiredBridge()
+        guard incoming == nil else { return }
+        incoming = Request(payload: .command(text))
     }
-    /// A bridge invocation can only queue a fixed read-only query.
-    /// Presentation still belongs to HomeView; an active editor is never replaced.
+    /// Typed read-only handoff, never text or a mutation draft.
     func openBridge(_ request: GBridge.Request) throws {
-        let text = try request.localCommand()
+        discardExpiredBridge()
         guard incoming == nil else { throw GBridge.Failure.inboxBusy }
-        guard GAlarmRoute.acceptsCommand(text) else { throw GBridge.Failure.invalid }
-        incoming = Request(text: text)
+        let handoff = try GBridge.Handoff(request: request, createdAt: Date(),
+                                          uptime: ProcessInfo.processInfo.systemUptime)
+        incoming = Request(payload: .bridge(handoff))
+    }
+    private func discardExpiredBridge() {
+        if let incoming, case .bridge(let handoff) = incoming.payload,
+           !handoff.isCurrent(now: Date(), uptime: ProcessInfo.processInfo.systemUptime) {
+            self.incoming = nil
+        }
     }
     func take() -> Request? {
+        discardExpiredBridge()
         let request = incoming; incoming = nil; return request
     }
 }
@@ -72,6 +85,76 @@ struct GAlarmShortcuts: AppShortcutsProvider {
         AppShortcut(intent: OpenAlarmCommand(), phrases: ["Будильник в \(.applicationName)", "Set an alarm in \(.applicationName)"], shortTitle: "Будильник", systemImageName: "alarm")
         AppShortcut(intent: OpenGVoiceCommand(), phrases: ["Команда в \(.applicationName)", "Open command in \(.applicationName)"], shortTitle: "Команда G", systemImageName: "mic")
         AppShortcut(intent: OpenGBridge(), phrases: ["Сводка в \(.applicationName)", "Open overview in \(.applicationName)"], shortTitle: "Сводка G", systemImageName: "list.bullet")
+    }
+}
+/// External read requests have no text field, microphone, AI or confirmation
+/// action. All results stay inside the app and use a fresh local observation.
+struct GBridgeSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
+    @ObservedObject var store: AlarmStore
+    let handoff: GBridge.Handoff
+    @State private var result: GCoreReadResult?
+    @State private var stamp: GGuardian.ObservationStamp?
+    @State private var message: String?
+    @State private var admitted = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section(handoff.request.query.title) {
+                    if let result, let stamp, phase == .active,
+                       stamp.isCurrent(revision: store.diagnosticRevision,
+                                       uptime: ProcessInfo.processInfo.systemUptime, date: Date()) {
+                        GCoreReadView(result: result)
+                    } else {
+                        Text(message ?? "Ответ устарел. Обновите его.").foregroundStyle(.secondary)
+                    }
+                    Button("Обновить ответ") { refresh() }
+                        .disabled(!admitted || phase != .active || !store.canEdit)
+                    Text("Только чтение. Данные не передаются в Команды.").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Сводка G")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } } }
+            .onAppear {
+                guard !admitted else { return }
+                guard handoff.isCurrent(now: Date(), uptime: ProcessInfo.processInfo.systemUptime) else {
+                    message = "Запрос устарел. Запустите Сводку G заново."; return
+                }
+                admitted = true
+                refresh()
+            }
+            .onChange(of: phase) { _, value in if value != .active { invalidate() } }
+            .onChange(of: store.diagnosticRevision) { _, value in
+                if stamp?.revision != value { invalidate() }
+            }
+            .onChange(of: store.canEdit) { _, value in if !value { invalidate() } }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in invalidate() }
+            .task(id: stamp) {
+                guard let observed = stamp else { return }
+                do { try await Task.sleep(for: .seconds(observed.remaining(at: ProcessInfo.processInfo.systemUptime))) } catch { return }
+                guard !Task.isCancelled, stamp == observed else { return }
+                invalidate()
+            }
+        }
+    }
+    private func invalidate() { stamp = nil; result = nil }
+    private func refresh() {
+        invalidate(); message = nil
+        guard admitted, phase == .active, store.canEdit else {
+            message = "Состояние недоступно. Обновите после завершения операции."; return
+        }
+        let uptime = ProcessInfo.processInfo.systemUptime
+        let observation = store.diagnose()
+        let profile = GPreferences.profile
+        do {
+            result = try GBridge.read(handoff.request, records: store.records, diagnostics: observation,
+                                      sleepMinutes: profile.sleepMinutes, preparationMinutes: profile.sleepPreparation,
+                                      now: Date())
+            stamp = GGuardian.ObservationStamp(revision: store.diagnosticRevision, uptime: uptime,
+                                               checkedAt: observation.checkedAt)
+        } catch { invalidate(); message = "Не удалось получить подтверждённую сводку." }
     }
 }
 struct CommandSheet: View {

@@ -41,6 +41,25 @@ public enum GBridge {
         }
     }
 
+    /// One in-memory handoff. Delay or clock reversal invalidates the launch,
+    /// not the underlying read contract. Never persists or grants authority.
+    public struct Handoff: Equatable, Sendable {
+        public static let lifetime: TimeInterval = 30
+        public let request: Request
+        public let createdAt: Date
+        public let uptime: TimeInterval
+        public init(request: Request, createdAt: Date, uptime: TimeInterval) throws {
+            try request.validate()
+            guard GTimeEngine.supports(createdAt), uptime.isFinite, uptime >= 0 else { throw Failure.invalid }
+            self.request = request; self.createdAt = createdAt; self.uptime = uptime
+        }
+        public func isCurrent(now: Date, uptime currentUptime: TimeInterval) -> Bool {
+            let wall = now.timeIntervalSince(createdAt), elapsed = currentUptime - uptime
+            return GTimeEngine.supports(now) && wall.isFinite && elapsed.isFinite
+                && wall >= 0 && wall < Self.lifetime && elapsed >= 0 && elapsed < Self.lifetime
+        }
+    }
+
     public static func encode(_ request: Request) throws -> Data {
         try request.validate()
         let encoder = JSONEncoder()

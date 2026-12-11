@@ -80,7 +80,12 @@ struct HomeView: View {
             .sheet(isPresented: $showDiagnostics, onDismiss: presentRingingIfReady) { GDiagnosticsView(store: store) }
             .sheet(isPresented: $showSleep, onDismiss: presentRingingIfReady) { GSleepView(store: store) }
             .sheet(isPresented: $showSettings, onDismiss: presentRingingIfReady) { GSettingsView(store: store) }
-            .sheet(item: $activeCommand, onDismiss: presentRingingIfReady) { request in CommandSheet(store: store, input: request.text) }
+            .sheet(item: $activeCommand, onDismiss: presentRingingIfReady) { request in
+                switch request.payload {
+                case .command(let text): CommandSheet(store: store, input: text)
+                case .bridge(let handoff): GBridgeSheet(store: store, handoff: handoff)
+                }
+            }
             .onChange(of: commands.incoming?.id) { _, _ in acceptCommandIfReady() }
             .fullScreenCover(isPresented: $showRinging) {
                 if let alarm = store.ringing {

@@ -21,6 +21,7 @@ public enum GIconCatalog {
         "exclamationmark.shield",
         "exclamationmark.triangle",
         "gearshape",
+        "list.bullet",
         "lock",
         "lock.fill",
         "mic",
