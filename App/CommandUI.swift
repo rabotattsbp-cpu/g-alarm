@@ -12,6 +12,14 @@ import UIKit
         guard incoming == nil, GAlarmRoute.acceptsCommand(text) else { return }
         incoming = Request(text: text)
     }
+    /// A bridge invocation can only queue a fixed read-only query.
+    /// Presentation still belongs to HomeView; an active editor is never replaced.
+    func openBridge(_ request: GBridge.Request) throws {
+        let text = try request.localCommand()
+        guard incoming == nil else { throw GBridge.Failure.inboxBusy }
+        guard GAlarmRoute.acceptsCommand(text) else { throw GBridge.Failure.invalid }
+        incoming = Request(text: text)
+    }
     func take() -> Request? {
         let request = incoming; incoming = nil; return request
     }
@@ -35,10 +43,35 @@ struct OpenGVoiceCommand: AppIntent {
         return .result()
     }
 }
+enum GBridgeSection: String, AppEnum {
+    case alarmSummary, sleepPlan, diagnostics
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Раздел G Alarm"
+    static var caseDisplayRepresentations: [Self: DisplayRepresentation] = [
+        .alarmSummary: "Будильники", .sleepPlan: "План сна", .diagnostics: "Диагностика"
+    ]
+    var query: GCoreReadRequest.Query {
+        switch self {
+        case .alarmSummary: .alarmSummary
+        case .sleepPlan: .sleepPlan
+        case .diagnostics: .diagnostics
+        }
+    }
+}
+struct OpenGBridge: AppIntent {
+    static var title: LocalizedStringResource = "Открыть сводку G Alarm"
+    static var description = IntentDescription("Открывает локальный раздел чтения. Не возвращает расписание в Команды и не меняет сигналы.")
+    static var openAppWhenRun = true
+    @Parameter(title: "Раздел") var section: GBridgeSection
+    @MainActor func perform() async throws -> some IntentResult {
+        try CommandRouter.shared.openBridge(.init(query: section.query))
+        return .result()
+    }
+}
 struct GAlarmShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: OpenAlarmCommand(), phrases: ["Будильник в \(.applicationName)", "Set an alarm in \(.applicationName)"], shortTitle: "Будильник", systemImageName: "alarm")
         AppShortcut(intent: OpenGVoiceCommand(), phrases: ["Команда в \(.applicationName)", "Open command in \(.applicationName)"], shortTitle: "Команда G", systemImageName: "mic")
+        AppShortcut(intent: OpenGBridge(), phrases: ["Сводка в \(.applicationName)", "Open overview in \(.applicationName)"], shortTitle: "Сводка G", systemImageName: "list.bullet")
     }
 }
 struct CommandSheet: View {
@@ -251,7 +284,9 @@ struct CommandSheet: View {
             let profile = GPreferences.profile
             let minutes = profile.sleepMinutes
             let preparation = profile.sleepPreparation
-            readResult = try GCoreReadEngine.respond(to: request, records: store.records, diagnostics: report, sleepMinutes: minutes, preparationMinutes: preparation, now: now)
+            try request.validate()
+            readResult = try GBridge.read(.init(query: request.query), records: store.records, diagnostics: report,
+                                          sleepMinutes: minutes, preparationMinutes: preparation, now: now)
             readQuery = request; readAt = report.checkedAt
             readStamp = GGuardian.ObservationStamp(revision: store.diagnosticRevision, uptime: uptime, checkedAt: report.checkedAt)
         } catch { message = error.localizedDescription; readResult = nil; readQuery = nil; readAt = nil; readStamp = nil }
