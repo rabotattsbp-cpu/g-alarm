@@ -1,0 +1,82 @@
+name: G Security - secret audit
+on:
+  push:
+    branches: [security/gitleaks-audit, main]
+    paths:
+      - '.github/workflows/g-security-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify repository and run two scans
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse --is-shallow-repository)" = false
+          echo "Remote branches: $(git for-each-ref --format='%(refname)' refs/remotes/origin | wc -l)"
+          echo "Reachable commits: $(git rev-list --all --count)"
+          image=ghcr.io/gitleaks/gitleaks@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb
+          docker pull "$image"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          cat > "$tmp/config.toml" <<'TOML'
+          [extend]
+          useDefault = true
+          [[rules]]
+          id = "generic-api-key"
+          [[rules.allowlists]]
+          description = "Verified non-secret legacy UserDefaults identifier only"
+          condition = "AND"
+          regexTarget = "line"
+          paths = ['^(?:/repo/)?App/AlarmStore\.swift$']
+          regexes = ['^\s*(?:\}\s*)?else if let legacy = UserDefaults\.standard\.data\(forKey: "g\.alarm\.records\.v1"\) \{\s*$']
+          [[rules.allowlists]]
+          description = "Historical weather URL rejection fixture; no credential"
+          condition = "AND"
+          commits = ['aeafd722167351c2786fec674dca7f9ce0f0cae6']
+          paths = ['^Tests/GAlarmCoreTests/GWeatherTransportTests\.swift$']
+          regexTarget = "line"
+          regexes = ['^\s*for text in \["http://api\.open-meteo\.com/v1/forecast","https://api\.open-meteo\.com\.evil\.example/v1/forecast","https://api\.open-meteo\.com:443/v1/forecast","https://user@api\.open-meteo\.com/v1/forecast","https://api\.open-meteo\.com/v1/other","https://api\.open-meteo\.com/v1/forecast#x"\] \{\s*$']
+          [[rules.allowlists]]
+          description = "Exact nonsecret shell fixture that writes legacy storage identifier"
+          condition = "AND"
+          paths = ['^(?:/repo/)?\.github/workflows/g-security-audit\.yml$']
+          regexTarget = "line"
+          regexes = ["^\\s*printf '%s\\\\n' 'else if let legacy = UserDefaults\\.standard\\.data\\(forKey: \"g\\.alarm\\.records\\.v1\"\\) \\{' > \"\\$tmp/fixture/App/AlarmStore\\.swift\"\\s*$"]
+          TOML
+          touch "$tmp/.gitleaksignore"
+          mkdir "$tmp/reports"
+          chmod 777 "$tmp/reports"
+          chmod 755 "$tmp"
+          chmod 644 "$tmp/config.toml" "$tmp/.gitleaksignore"
+          scan() {
+            local label="$1"; shift
+            local rc=0
+            docker run --rm --network none --read-only --tmpfs /tmp \
+              -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+              -v "$GITHUB_WORKSPACE:/repo:ro" -v "$tmp:/audit:ro" -v "$tmp/reports:/reports:rw" \
+              "$image" "$@" --config=/audit/config.toml --gitleaks-ignore-path=/audit \
+              --redact=100 --report-format=json --report-path="/reports/$label.json" --exit-code=42 --no-banner --max-archive-depth=2 /repo \
+              >"$tmp/$label.log" 2>&1 || rc=$?
+            case "$rc" in
+              0) echo "$label: PASS";;
+              42) echo "::error::$label: potential secrets found (values withheld)"
+                  python3 -c 'import json,sys; from collections import Counter; data=json.load(open(sys.argv[1])); print("Rule counts:", json.dumps(dict(Counter(str(x.get("RuleID","unknown")) for x in data)))); import re,subprocess; tracked=set(subprocess.check_output(["git","ls-files","-z"]).decode().split("\x00")); print("Locations:",json.dumps([{"file": p if re.fullmatch(r"[A-Za-z0-9_./-]{1,240}",p) and ".." not in p.split("/") and (p in tracked or (re.fullmatch(r"[a-f0-9]{40}",v) and subprocess.run(["git","cat-file","-e",v+":"+p],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0)) else "[path withheld]", "line": int(x.get("StartLine",0)), "commit": v if re.fullmatch(r"[a-f0-9]{40}",v) else ""} for x in data for p in [str(x.get("File","")).removeprefix("/repo/")] for v in [str(x.get("Commit",""))]]))' "$tmp/reports/$label.json" || echo "Metadata unavailable";;
+              *) echo "::error::$label: scanner execution failed ($rc; details withheld)";;
+            esac
+            return "$rc"
+          }
+          history=0
+          snapshot=0
+          scan history git --log-opts="--all --full-history" || history=$?
+          scan snapshot dir || snapshot=$?
+          test "$history" -eq 0 && test "$snapshot" -eq 0
