@@ -154,6 +154,12 @@ final class GAlarmSimulatorTests: XCTestCase {
     }
 
     func testDisabledAlarmCreateEditRestartAndDelete() throws {
+        // This is a multi-journey persistence test, not a latency benchmark.
+        // CI 48733630775 hit the 300s XCTest watchdog while the UI was still
+        // making progress (delete verified at 330s). Keep a bounded per-case
+        // allowance below the existing 600s maximum; all action deadlines,
+        // real process restarts, disabled-state assertions and evidence remain.
+        executionTimeAllowance = 480
         let app = XCUIApplication()
         app.launch()
         XCTAssertTrue(app.navigationBars["G Alarm"].waitForExistence(timeout: 15))
@@ -194,7 +200,9 @@ final class GAlarmSimulatorTests: XCTestCase {
         save(app)
 
         app.terminate()
+        XCTAssertEqual(app.state, .notRunning, "The original app process must be terminated before relaunch")
         app.launch()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "The application must actually return to the foreground")
         XCTAssertTrue(app.navigationBars["G Alarm"].waitForExistence(timeout: 15))
         openEditor(app, existing: true)
         guard reveal(field, in: app) else { return }
@@ -220,7 +228,9 @@ final class GAlarmSimulatorTests: XCTestCase {
         XCTAssertFalse(row(app).exists)
         capture("05-home-after-delete")
         app.terminate()
+        XCTAssertEqual(app.state, .notRunning, "The original app process must be terminated before relaunch")
         app.launch()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "The application must actually return to the foreground")
         guard reveal(app.staticTexts["Нет будильников"], in: app) else { return }
         XCTAssertFalse(row(app).exists)
     }
@@ -263,7 +273,9 @@ final class GAlarmSimulatorTests: XCTestCase {
         capture("10-settings")
         app.buttons["Закрыть"].tap()
         app.terminate()
+        XCTAssertEqual(app.state, .notRunning, "The original app process must be terminated before relaunch")
         app.launch()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 15), "The application must actually return to the foreground")
         guard reveal(settings, in: app) else { return }
         settings.tap()
         XCTAssertTrue(app.navigationBars["Настройки G"].waitForExistence(timeout: 10))
