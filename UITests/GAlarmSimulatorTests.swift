@@ -75,18 +75,42 @@ final class GAlarmSimulatorTests: XCTestCase {
         }
         let frame = field.frame
         XCTAssertTrue(area.frame.intersection(app.frame).insetBy(dx: 5, dy: 8).contains(CGPoint(x: frame.midX, y: frame.midY)))
-        let current = field.value as? String ?? ""
-        // Tap the trailing blank area to place the caret after the short synthetic label.
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.5)).tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "Name field did not acquire software keyboard")
-        // Retain the common prefix when renaming. The prior 13-delete sequence
-        // lost focus after deleting only one character. Perform the necessary
-        // deletion and insertion as one keyboard event sequence, never set value directly.
-        let prefix = zip(current, text).prefix(while: { $0.0 == $0.1 }).count
-        let deletion = String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count - prefix)
-        let insertion = String(text.dropFirst(prefix))
-        field.typeText(deletion + insertion)
+        let current = field.value as? String
+        XCTAssertNotNil(current)
+        // Tap the actual text input, not a trailing padded coordinate.
+        field.tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "Name field did not acquire software keyboard")
+        let clear = app.buttons["g.editor.name.clear"]
+        XCTAssertTrue(clear.waitForExistence(timeout: 10), "Name field did not retain editing focus")
+        XCTAssertTrue(clear.isHittable && clear.isEnabled)
+        clear.tap()
+        // The real user-facing clear action must invalidate an empty draft.
+        // Never set the field directly through accessibility or a test-only API.
+        let saveButton = app.buttons["g.editor.save"]
+        let invalid = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == false"), object: saveButton)
+        XCTAssertEqual(XCTWaiter.wait(for: [invalid], timeout: 10), .completed, "An empty name must not be savable")
+        XCTAssertFalse(saveButton.isEnabled)
+        field.tap()
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "Keyboard lost focus after clearing")
+        // Exercise real insertion and deletion without depending on caret
+        // position or a long sequence of synthetic backspaces.
+        field.typeText(text + "X")
+        let inserted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", text + "X"), object: field)
+        if XCTWaiter.wait(for: [inserted], timeout: 10) != .completed {
+            capture("name-insertion-failed")
+            XCTFail("Real keyboard insertion did not reach the focused field")
+            return
+        }
+        field.typeText(XCUIKeyboardKey.delete.rawValue)
+        let edited = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", text), object: field)
+        if XCTWaiter.wait(for: [edited], timeout: 10) != .completed {
+            capture("name-deletion-failed")
+            XCTFail("Real keyboard deletion did not produce the expected name")
+            return
+        }
         XCTAssertEqual(field.value as? String, text, "Real keyboard edit must produce the exact requested name")
+        XCTAssertTrue(saveButton.isEnabled, "Valid name must permit saving the disabled draft")
     }
 
     // SwiftUI can expose the whole labeled row as a Switch. Tap the actual

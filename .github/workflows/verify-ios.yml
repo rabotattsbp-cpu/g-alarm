@@ -144,7 +144,9 @@ jobs:
     # Mixed architectures retain a proven Intel control and test the ARM pool.
     strategy:
       fail-fast: false
-      max-parallel: 3
+      # Limit provisioning contention across the simulator matrix; each pass
+      # retains a fresh VM/device and the original per-job deadline.
+      max-parallel: 1
       matrix:
         include: ${{ fromJSON(needs.classify.outputs.risk == 'critical' && '[{"pass":1,"runner":"macos-26"},{"pass":2,"runner":"macos-26-intel"},{"pass":3,"runner":"macos-26"}]' || '[{"pass":1,"runner":"macos-26"},{"pass":2,"runner":"macos-26-intel"}]') }}
     runs-on: ${{ matrix.runner }}
