@@ -197,3 +197,47 @@ jobs:
           test "$CORE_RESULT" = success
           test "$MATRIX_RESULT" = success
           echo "All required simulator matrix jobs succeeded."
+
+  release-control:
+    needs: [classify, core-check, preview-check, verify, simulator, simulator-gate]
+    if: always() && needs.classify.outputs.native == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: G Release Control negative regression tests
+        run: python3 scripts/release-control.py --self-test
+      - name: Download exact workflow-run evidence
+        uses: actions/download-artifact@v4
+        with:
+          pattern: GAlarm-*-${{ github.sha }}*
+          path: ${{ runner.temp }}/galarm-evidence
+      - name: Validate cloud evidence and assemble unsigned candidate
+        env:
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+          ATTEMPT: ${{ github.run_attempt }}
+          RISK: ${{ needs.classify.outputs.risk }}
+          WEB: ${{ needs.classify.outputs.web }}
+          CLASSIFY: ${{ needs.classify.result }}
+          CORE: ${{ needs.core-check.result }}
+          VERIFY: ${{ needs.verify.result }}
+          SIMULATOR: ${{ needs.simulator.result }}
+          SIMULATOR_GATE: ${{ needs.simulator-gate.result }}
+          PREVIEW: ${{ needs.preview-check.result }}
+        run: |
+          set -euo pipefail
+          python3 scripts/release-control.py --artifacts "$RUNNER_TEMP/galarm-evidence" \
+            --output "$RUNNER_TEMP/galarm-candidate" --sha "$SHA" --run-id "$RUN_ID" \
+            --attempt "$ATTEMPT" --risk "$RISK" --web "$WEB" --classify "$CLASSIFY" \
+            --core "$CORE" --verify "$VERIFY" --simulator "$SIMULATOR" \
+            --simulator-gate "$SIMULATOR_GATE" --preview "$PREVIEW"
+      - name: Save verified unsigned candidate and evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: GAlarm-release-control-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/galarm-candidate/*
+          if-no-files-found: error
+          retention-days: 1
