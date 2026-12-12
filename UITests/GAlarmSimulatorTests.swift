@@ -24,9 +24,24 @@ final class GAlarmSimulatorTests: XCTestCase {
         return scroll.exists ? scroll : app
     }
 
-    private func drag(_ area: XCUIElement, upward: Bool) {
-        let start = area.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: upward ? 0.78 : 0.32))
-        let end = area.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: upward ? 0.32 : 0.78))
+    private func drag(_ area: XCUIElement, in app: XCUIApplication, upward: Bool) {
+        // Snapshot the actual visible viewport. Anchor the real touch gesture to
+        // the application instead of repeatedly resolving the moving scroll element.
+        // CI 49013221496 timed out synthesizing the old element-relative event.
+        let screen = app.frame
+        let viewport = area.frame.intersection(screen).insetBy(dx: 5, dy: 8)
+        guard !viewport.isNull, viewport.width > 20, viewport.height > 40 else {
+            capture("scroll-viewport-unavailable")
+            XCTFail("No valid visible scroll viewport")
+            return
+        }
+        let x = viewport.minX + viewport.width * 0.94
+        let y0 = viewport.minY + viewport.height * (upward ? 0.78 : 0.32)
+        let y1 = viewport.minY + viewport.height * (upward ? 0.32 : 0.78)
+        let origin = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+        let start = origin.withOffset(CGVector(dx: x - screen.minX, dy: y0 - screen.minY))
+        let end = origin.withOffset(CGVector(dx: x - screen.minX, dy: y1 - screen.minY))
+        print("G SIMULATOR scroll gesture: viewport=\(viewport) direction=\(upward ? "up" : "down")")
         start.press(forDuration: 0.05, thenDragTo: end)
     }
 
@@ -37,7 +52,7 @@ final class GAlarmSimulatorTests: XCTestCase {
             if element.exists && element.isHittable { return true }
             let area = scrollArea(in: app)
             guard area.exists else { break }
-            drag(area, upward: upward)
+            drag(area, in: app, upward: upward)
         }
         let visible = element.exists && element.isHittable
         XCTAssertTrue(visible, "Control not reachable: \(element.debugDescription)", file: file, line: line)
@@ -71,7 +86,7 @@ final class GAlarmSimulatorTests: XCTestCase {
         for _ in 0..<8 {
             let frame = field.frame
             if area.frame.intersection(app.frame).insetBy(dx: 5, dy: 8).contains(CGPoint(x: frame.midX, y: frame.midY)) { break }
-            drag(area, upward: frame.midY >= area.frame.midY)
+            drag(area, in: app, upward: frame.midY >= area.frame.midY)
         }
         let frame = field.frame
         XCTAssertTrue(area.frame.intersection(app.frame).insetBy(dx: 5, dy: 8).contains(CGPoint(x: frame.midX, y: frame.midY)))
@@ -141,7 +156,7 @@ final class GAlarmSimulatorTests: XCTestCase {
                     upward = hit.y >= viewport.midY
                 }
             }
-            if attempt < 8 { drag(area, upward: upward) }
+            if attempt < 8 { drag(area, in: app, upward: upward) }
         }
         guard let target else {
             capture("switch-not-visible")

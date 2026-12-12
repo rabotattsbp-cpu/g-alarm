@@ -26,6 +26,8 @@ run=$(mktemp -d "$out/run.XXXXXX")
   sysctl -n hw.memsize
 } > "$run/environment.txt"
 cat "$run/environment.txt"
+mark() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" | tee -a "$run/timings.txt"; }
+mark runtime_selection_start
 xcrun simctl list -j devices available > "$run/available-devices.json"
 # Choose an installed iOS 26+ iPhone runtime, never download one or use paid runners.
 selection=$(python3 - "$run/available-devices.json" <<'PY'
@@ -63,10 +65,14 @@ cleanup() {
 }
 trap cleanup EXIT
 printf 'commit=%s\nruntime=%s\ndevice_type=%s\nphysical_device=false\nreal_alarm_delivery_tested=false\n' "$(git rev-parse HEAD)" "$runtime" "$kind" > "$run/evidence.txt"
+mark simulator_boot_start
 xcrun simctl boot "$udid"
 xcrun simctl bootstatus "$udid" -b
+mark simulator_boot_complete
 xcrun simctl status_bar "$udid" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100
+mark project_generation_start
 xcodegen generate
+mark project_generation_complete
 # Keep existing device scheme independent. Only build simulator tests here.
 printf 'requested_passes=%s\nfirst_pass=%s\nlast_pass=%s\n' "$passes" "$first" "$last" >> "$run/evidence.txt"
 for i in $(seq "$first" "$last"); do
@@ -78,6 +84,7 @@ for i in $(seq "$first" "$last"); do
   if [[ "$i" != "$first" ]]; then action=test-without-building; fi
   # Preserve failed result bundles and their screenshot attachments before
   # propagating the original xcodebuild failure. No successful result is forged.
+  mark "pass_${i}_xcodebuild_start"
   test_status=0
   xcodebuild "$action" -project GAlarm.xcodeproj -scheme GAlarmSimulator \
     -destination "id=$udid" -derivedDataPath "$run/DerivedData" \
@@ -85,6 +92,7 @@ for i in $(seq "$first" "$last"); do
     -test-timeouts-enabled YES -default-test-execution-time-allowance 300 \
     -maximum-test-execution-time-allowance 600 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
     2>&1 | tee "$run/pass-$i.log" || test_status=$?
+  mark "pass_${i}_xcodebuild_exit_$test_status"
   export_status=0
   mkdir -p "$run/screenshots-$i"
   if [[ -d "$run/pass-$i.xcresult" ]]; then
@@ -98,6 +106,7 @@ for i in $(seq "$first" "$last"); do
     exit "$test_status"
   fi
   [[ "$export_status" == 0 ]] || exit "$export_status"
+  mark "pass_${i}_attachments_exported"
   # Check actual results and images, never merely a successful build or an empty artifact.
   python3 - "$run/pass-$i.log" "$run/screenshots-$i" <<'PY'
 import sys, json

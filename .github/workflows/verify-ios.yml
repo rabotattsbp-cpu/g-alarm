@@ -81,6 +81,7 @@ jobs:
           swift scripts/check-build-config.swift
           bash -n scripts/verify-ios.sh
           bash -n scripts/verify-simulator.sh
+          bash -n scripts/install-xcodegen-ci.sh
   preview-check:
     needs: classify
     if: needs.classify.outputs.web == 'true'
@@ -110,12 +111,8 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Install XcodeGen
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: '1'
-        run: |
-          set -euo pipefail
-          command -v xcodegen >/dev/null || brew install xcodegen
+      - name: Install verified prebuilt XcodeGen
+        run: bash scripts/install-xcodegen-ci.sh
       - name: First macOS core test pass
         run: swift test
       - name: Additional macOS core pass for critical changes
@@ -155,12 +152,8 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Install XcodeGen
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: '1'
-        run: |
-          set -euo pipefail
-          command -v xcodegen >/dev/null || brew install xcodegen
+      - name: Install verified prebuilt XcodeGen
+        run: bash scripts/install-xcodegen-ci.sh
       - name: Native iPhone Simulator UI audit
         env:
           G_RISK: ${{ needs.classify.outputs.risk }}
@@ -179,6 +172,7 @@ jobs:
             build/simulator/run.*/evidence.txt
             build/simulator/run.*/available-devices.json
             build/simulator/run.*/environment.txt
+            build/simulator/run.*/timings.txt
             build/simulator/run.*/pass-*.log
             build/simulator/run.*/pass-*.xcresult
             build/simulator/run.*/screenshots-*/*
