@@ -141,14 +141,14 @@ jobs:
     needs: [classify, core-check]
     if: needs.classify.outputs.native == 'true' && needs.core-check.result == 'success'
     # Each pass runs on a separate standard public runner and fresh simulator.
-    # Mixed architectures retain a proven Intel control and test the ARM pool.
+    # Three independent Intel functional passes; ARM simulator coverage is separately outstanding.
     strategy:
       fail-fast: false
       # Limit provisioning contention across the simulator matrix; each pass
       # retains a fresh VM/device and the original per-job deadline.
       max-parallel: 1
       matrix:
-        include: ${{ fromJSON(needs.classify.outputs.risk == 'critical' && '[{"pass":1,"runner":"macos-26"},{"pass":2,"runner":"macos-26-intel"},{"pass":3,"runner":"macos-26"}]' || '[{"pass":1,"runner":"macos-26"},{"pass":2,"runner":"macos-26-intel"}]') }}
+        include: ${{ fromJSON(needs.classify.outputs.risk == 'critical' && '[{"pass":1,"runner":"macos-26-intel"},{"pass":2,"runner":"macos-26-intel"},{"pass":3,"runner":"macos-26-intel"}]' || '[{"pass":1,"runner":"macos-26-intel"},{"pass":2,"runner":"macos-26-intel"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     steps:

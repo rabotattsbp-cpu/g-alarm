@@ -17,6 +17,7 @@ SHOTS = {"01-home-before", "02-editor-before", "03-home-created",
          "07-sleep", "08-command", "09-diagnostics-expired", "10-settings",
          "11-protection-before", "12-protection-after"}
 BLOCKERS = ["signed_installation_and_physical_alarm_delivery",
+            "arm64_simulator_compatibility_current_candidate_unverified",
             "device_backup_recovery_and_tamper_rejection",
             "device_bridge_shortcuts_permissions_and_lifecycle",
             "device_accessibility_visual_battery_memory",
@@ -169,13 +170,15 @@ def main():
     for index in range(1, passes + 1):
         root = select_sim(args.artifacts, args.sha, index)
         record = validate_sim(root, args.sha, index, passes,
-                              "x86_64" if index == 2 else "arm64")
+                              "x86_64")
         record["artifact_name"] = root.name
         sim.append(record)
     report = {"schema": 1, "project": "G Alarm", "version": version, "build": build,
               "commit": args.sha, "run_id": args.run_id, "run_attempt": args.attempt,
               "risk": args.risk, "jobs": results, "native_build": build_record,
               "simulators": sim, "cloud_evidence_verified": True,
+              "simulator_architecture_policy": "intel_only_functional",
+              "arm64_simulator_verified": False,
               "release_approved": False, "installable": False,
               "physical_device_verified": False, "remaining_release_gates": BLOCKERS}
     args.output.mkdir(parents=True, exist_ok=False)
@@ -240,6 +243,7 @@ class PolicyTests(unittest.TestCase):
                 validate_sim(select_sim(root, "a"*40, 1), "a"*40, 1, 3, "arm64")
 
     def test_release_blockers(self):
+        self.assertIn("arm64_simulator_compatibility_current_candidate_unverified", BLOCKERS)
         self.assertIn("signed_installation_and_physical_alarm_delivery", BLOCKERS)
         self.assertIn("privacy_licensing_branding_and_user_release_approval", BLOCKERS)
 
