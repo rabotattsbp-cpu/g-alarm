@@ -5,9 +5,27 @@ cd "$(dirname "$0")/.."
 [[ $(uname -s) == Darwin ]] || { echo "macOS required" >&2; exit 2; }
 command -v xcodegen >/dev/null
 command -v python3 >/dev/null
+# Validate before provisioning. A matrix job executes one numbered pass;
+# local invocations without a second argument still execute all passes.
+passes="${1:-3}"
+[[ "$passes" == 2 || "$passes" == 3 ]] || exit 2
+if [[ $# -ge 2 ]]; then
+  [[ $# == 2 && "$2" =~ ^[123]$ && "$2" -le "$passes" ]] || exit 2
+  first="$2"; last="$2"
+else
+  first=1; last="$passes"
+fi
 out="$PWD/build/simulator"
 mkdir -p "$out"
 run=$(mktemp -d "$out/run.XXXXXX")
+{
+  uname -m
+  xcodebuild -version
+  sw_vers
+  df -h .
+  sysctl -n hw.memsize
+} > "$run/environment.txt"
+cat "$run/environment.txt"
 xcrun simctl list -j devices available > "$run/available-devices.json"
 # Choose an installed iOS 26+ iPhone runtime, never download one or use paid runners.
 selection=$(python3 - "$run/available-devices.json" <<'PY'
@@ -50,15 +68,14 @@ xcrun simctl bootstatus "$udid" -b
 xcrun simctl status_bar "$udid" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState discharging --batteryLevel 100
 xcodegen generate
 # Keep existing device scheme independent. Only build simulator tests here.
-passes="${1:-3}"
-[[ "$passes" == 2 || "$passes" == 3 ]] || exit 2
-for i in $(seq 1 "$passes"); do
-  if [[ "$i" != 1 ]]; then
+printf 'requested_passes=%s\nfirst_pass=%s\nlast_pass=%s\n' "$passes" "$first" "$last" >> "$run/evidence.txt"
+for i in $(seq "$first" "$last"); do
+  if [[ "$i" != "$first" ]]; then
     # Successful first pass has installed the target; failure to reset is fatal.
     xcrun simctl uninstall "$udid" com.galarm.prototype
   fi
   action=test
-  if [[ "$i" != 1 ]]; then action=test-without-building; fi
+  if [[ "$i" != "$first" ]]; then action=test-without-building; fi
   # Preserve failed result bundles and their screenshot attachments before
   # propagating the original xcodebuild failure. No successful result is forged.
   test_status=0
@@ -112,4 +129,8 @@ print("G SIMULATOR: two UI journeys passed; named screenshot attachments=" + str
 PY
   printf 'pass_%s=success\n' "$i" >> "$run/evidence.txt"
 done
-echo "G SIMULATOR: $passes independent UI passes; synthetic disabled records only; physical AlarmKit not tested"
+if [[ "$first" == 1 && "$last" == "$passes" ]]; then
+  echo "G SIMULATOR: $passes independent UI passes; synthetic disabled records only; physical AlarmKit not tested"
+else
+  echo "G SIMULATOR: independent pass $first/$passes succeeded; synthetic disabled records only; physical AlarmKit not tested"
+fi

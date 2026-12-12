@@ -80,6 +80,7 @@ jobs:
           swift scripts/audit-icons.swift
           swift scripts/check-build-config.swift
           bash -n scripts/verify-ios.sh
+          bash -n scripts/verify-simulator.sh
   preview-check:
     needs: classify
     if: needs.classify.outputs.web == 'true'
@@ -139,8 +140,14 @@ jobs:
   simulator:
     needs: [classify, core-check]
     if: needs.classify.outputs.native == 'true' && needs.core-check.result == 'success'
-    # Standard public runner. No paid resources or downloads of additional runtimes.
-    runs-on: macos-26-intel
+    # Each pass runs on a separate standard public runner and fresh simulator.
+    # Mixed architectures retain a proven Intel control and test the ARM pool.
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include: ${{ fromJSON(needs.classify.outputs.risk == 'critical' && '[{"pass":1,"runner":"macos-26"},{"pass":2,"runner":"macos-26-intel"},{"pass":3,"runner":"macos-26"}]' || '[{"pass":1,"runner":"macos-26"},{"pass":2,"runner":"macos-26-intel"}]') }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
@@ -155,21 +162,38 @@ jobs:
       - name: Native iPhone Simulator UI audit
         env:
           G_RISK: ${{ needs.classify.outputs.risk }}
+          G_SIM_PASS: ${{ matrix.pass }}
         run: |
           set -euo pipefail
           passes=2
           if [[ "$G_RISK" == critical ]]; then passes=3; fi
-          bash scripts/verify-simulator.sh "$passes"
+          bash scripts/verify-simulator.sh "$passes" "$G_SIM_PASS"
       - name: Save actual simulator evidence (synthetic data only)
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: GAlarm-simulator-${{ github.sha }}
+          name: GAlarm-simulator-${{ github.sha }}-pass-${{ matrix.pass }}-attempt-${{ github.run_attempt }}
           path: |
             build/simulator/run.*/evidence.txt
             build/simulator/run.*/available-devices.json
+            build/simulator/run.*/environment.txt
             build/simulator/run.*/pass-*.log
             build/simulator/run.*/pass-*.xcresult
             build/simulator/run.*/screenshots-*/*
           if-no-files-found: warn
           retention-days: 1
+  simulator-gate:
+    needs: [classify, core-check, simulator]
+    if: always() && needs.classify.outputs.native == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every independent simulator pass
+        env:
+          MATRIX_RESULT: ${{ needs.simulator.result }}
+          CORE_RESULT: ${{ needs.core-check.result }}
+        run: |
+          set -euo pipefail
+          test "$CORE_RESULT" = success
+          test "$MATRIX_RESULT" = success
+          echo "All required simulator matrix jobs succeeded."
