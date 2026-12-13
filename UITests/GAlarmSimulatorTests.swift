@@ -106,18 +106,23 @@ final class GAlarmSimulatorTests: XCTestCase {
         let invalid = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == false"), object: saveButton)
         XCTAssertEqual(XCTWaiter.wait(for: [invalid], timeout: 10), .completed, "An empty name must not be savable")
         XCTAssertFalse(saveButton.isEnabled)
-        field.tap()
+        // The native clear control stays present but disabled while its field
+        // remains the first responder. No second tap on the emptied input.
+        let emptyFocused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND enabled == false"), object: clear)
+        XCTAssertEqual(XCTWaiter.wait(for: [emptyFocused], timeout: 10), .completed, "Clearing must preserve native editing focus")
         XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "Keyboard lost focus after clearing")
-        // Exercise real insertion and deletion without depending on caret
-        // position or a long sequence of synthetic backspaces.
-        field.typeText(text + "X")
+        // Send real keyboard events to the current first responder, not a
+        // newly resolved text-field element. Check the complete typed string.
+        app.typeText(text + "X")
         let inserted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", text + "X"), object: field)
         if XCTWaiter.wait(for: [inserted], timeout: 10) != .completed {
+            print("G SIMULATOR name insertion: expected=\(text)X actual=\(String(describing: field.value)) keyboard=\(keyboard.exists) clear=\(clear.exists)")
             capture("name-insertion-failed")
             XCTFail("Real keyboard insertion did not reach the focused field")
             return
         }
-        field.typeText(XCUIKeyboardKey.delete.rawValue)
+        XCTAssertTrue(clear.isEnabled, "Typed name must enable the clear action")
+        app.typeText(XCUIKeyboardKey.delete.rawValue)
         let edited = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", text), object: field)
         if XCTWaiter.wait(for: [edited], timeout: 10) != .completed {
             capture("name-deletion-failed")

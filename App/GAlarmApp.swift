@@ -259,7 +259,6 @@ struct AlarmEditor: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @State private var record: AlarmRecord
-    @FocusState private var nameFocused: Bool
     @State private var saving = false
     @State private var failure: String?
     @StateObject private var tonePreview = TonePreview()
@@ -314,30 +313,8 @@ struct AlarmEditor: View {
                         }.frame(height: 154)
                     }
                     card("Название", symbol: "pencil") {
-                        TextField("Будильник", text: $record.label)
-                            .font(.headline)
-                            .focused($nameFocused)
-                            .accessibilityIdentifier("g.editor.name")
-                            .padding(.trailing, nameFocused ? 44 : 0)
-                            .padding(12)
+                        AlarmNameField(text: $record.label)
                             .background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 12))
-                            .overlay(alignment: .trailing) {
-                                if nameFocused && !record.label.isEmpty {
-                                    Button {
-                                        record.label = ""
-                                        nameFocused = true
-                                    } label: {
-                                        Image(systemName: "xmark")
-                                            .font(.system(size: 12, weight: .semibold))
-                                            .foregroundStyle(.secondary)
-                                            .frame(width: 44, height: 44)
-                                            .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel("Очистить название")
-                                    .accessibilityIdentifier("g.editor.name.clear")
-                                }
-                            }
                     }
                     card("Повтор", symbol: "repeat") {
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 4), spacing: 5) {
