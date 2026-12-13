@@ -111,9 +111,22 @@ final class GAlarmSimulatorTests: XCTestCase {
         let emptyFocused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND enabled == false"), object: clear)
         XCTAssertEqual(XCTWaiter.wait(for: [emptyFocused], timeout: 10), .completed, "Clearing must preserve native editing focus")
         XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "Keyboard lost focus after clearing")
-        // Send real keyboard events to the current first responder, not a
-        // newly resolved text-field element. Check the complete typed string.
-        app.typeText(text + "X")
+        // Real keyboard input in bounded chunks. Observe the first character
+        // before sending the remainder, so initial clear-button/layout changes
+        // cannot race an entire burst of synthetic key events. No retries or
+        // replacement of missing characters: an incorrect prefix fails.
+        let target = text + "X"
+        let first = String(target.prefix(1))
+        app.typeText(first)
+        let firstInserted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", first), object: field)
+        if XCTWaiter.wait(for: [firstInserted], timeout: 10) != .completed {
+            print("G SIMULATOR initial key: expected=\(first) actual=\(String(describing: field.value)) keyboard=\(keyboard.exists)")
+            capture("name-first-key-failed")
+            XCTFail("First real keyboard character missing")
+            return
+        }
+        XCTAssertTrue(clear.isEnabled, "First character must enable the clear action")
+        app.typeText(String(target.dropFirst()))
         let inserted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", text + "X"), object: field)
         if XCTWaiter.wait(for: [inserted], timeout: 10) != .completed {
             print("G SIMULATOR name insertion: expected=\(text)X actual=\(String(describing: field.value)) keyboard=\(keyboard.exists) clear=\(clear.exists)")
@@ -193,8 +206,18 @@ final class GAlarmSimulatorTests: XCTestCase {
         XCTAssertEqual(app.switches["g.editor.enabled"].value as? String, "0")
         let button = app.buttons["g.editor.save"]
         XCTAssertTrue(button.exists && button.isEnabled)
+        // Keep the actual save tap, including the case with keyboard visible.
         button.tap()
-        waitGone(app.buttons["g.editor.close"])
+        let close = app.buttons["g.editor.close"]
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: close)
+        let result = XCTWaiter.wait(for: [dismissed], timeout: 12)
+        if result != .completed {
+            let alert = app.alerts.firstMatch
+            print("G SIMULATOR save dismissal: editor=\(close.exists) saveEnabled=\(button.isEnabled) saveState=\(String(describing: button.value)) keyboard=\(app.keyboards.firstMatch.exists) alert=\(alert.exists)")
+            if alert.exists { print("G SIMULATOR save alert: \(alert.debugDescription)") }
+            capture("save-dismissal-failed")
+        }
+        XCTAssertEqual(result, .completed, "Save must close the actual editor")
     }
 
     func testDisabledAlarmCreateEditRestartAndDelete() throws {

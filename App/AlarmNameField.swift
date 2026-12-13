@@ -62,8 +62,10 @@ struct AlarmNameField: UIViewRepresentable {
         }
 
         func refreshClear() {
-            clear.isHidden = !field.isFirstResponder
-            clear.isEnabled = field.isEnabled && !(field.text ?? "").isEmpty
+            let hidden = !field.isFirstResponder
+            let enabled = field.isEnabled && !(field.text ?? "").isEmpty
+            if clear.isHidden != hidden { clear.isHidden = hidden }
+            if clear.isEnabled != enabled { clear.isEnabled = enabled }
         }
     }
 
@@ -88,7 +90,10 @@ struct AlarmNameField: UIViewRepresentable {
         }
 
         func textFieldDidBeginEditing(_ textField: UITextField) { control?.refreshClear() }
-        func textFieldDidEndEditing(_ textField: UITextField) { control?.refreshClear() }
+        func textFieldDidEndEditing(_ textField: UITextField) {
+            // Publish the final committed native value before the editor saves.
+            changed(textField)
+        }
         func textFieldShouldReturn(_ textField: UITextField) -> Bool {
             textField.resignFirstResponder()
             return true
@@ -115,11 +120,16 @@ struct AlarmNameField: UIViewRepresentable {
             if !isEnabled { field.resignFirstResponder() }
             field.isEnabled = isEnabled
         }
-        // Do not assign text on an ordinary SwiftUI refresh or disturb IME
-        // marked text/caret. Only an actual external change needs a write.
-        if field.markedTextRange == nil && field.text != text { field.text = text }
+        // While editing, the native buffer owns the text. SwiftUI may deliver
+        // a render snapshot older than the latest editingChanged event.
+        // Never write that snapshot back into the active responder or reset
+        // its caret/IME. This draft has no other writer during name editing.
+        if !field.isFirstResponder && field.markedTextRange == nil && field.text != text {
+            field.text = text
+        }
         control.refreshClear()
-        control.invalidateIntrinsicContentSize()
+        // Dynamic Type affects intrinsic size, not each keystroke. Avoid
+        // invalidating the whole editor layout on every binding update.
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: Control, context: Context) -> CGSize? {

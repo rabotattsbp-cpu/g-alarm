@@ -284,10 +284,17 @@ struct AlarmEditor: View {
                 Text("Будильник").font(.title3.bold()).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button {
-                    guard store.canEdit else { return }
+                    guard !saving, store.canEdit, record.valid else { return }
+                    // End native editing before disabling the scroll view or
+                    // dismissing the sheet. The delegate commits the final
+                    // text synchronously; capture exactly that draft once.
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
+                                                    to: nil, from: nil, for: nil)
+                    let candidate = record
+                    guard candidate.valid else { return }
                     tonePreview.stop(); saving = true
                     Task {
-                        if await save(record) { dismiss() }
+                        if await save(candidate) { dismiss() }
                         else { saving = false; failure = "Изменение не подтверждено. Проверьте состояние будильника или откройте редактор заново." }
                     }
                 } label: {
@@ -295,7 +302,7 @@ struct AlarmEditor: View {
                         .foregroundStyle(.white).frame(width: GDesign.controlSize, height: GDesign.controlSize)
                         .background(accent, in: Circle())
                         .opacity(!record.valid || saving ? 0.45 : 1)
-                }.buttonStyle(.plain).accessibilityLabel("Сохранить будильник").accessibilityIdentifier("g.editor.save").disabled(!record.valid || saving || !store.canEdit)
+                }.buttonStyle(.plain).accessibilityLabel("Сохранить будильник").accessibilityIdentifier("g.editor.save").accessibilityValue(saving ? "Сохранение" : "Готово").disabled(!record.valid || saving || !store.canEdit)
             }.padding(.horizontal, 16).padding(.top, 8)
             ScrollView {
                 VStack(spacing: 12) {
